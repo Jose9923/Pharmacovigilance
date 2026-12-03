@@ -50,7 +50,7 @@ token=$(curl -fsS "$api/login" --json '{"username":"operador","password":"passwo
 auth=(-H "Authorization: Bearer $token" -H 'Accept: application/json')
 ```
 
-**2. Buscar el lote y consultar un pedido.** Tras una carga nueva, la búsqueda por defecto incluye el pedido de Jose Luis Vargas, que compró hace 5 días. El intervalo explícito de 60 días incluye también a Luis Antonio, que compró hace 45 días. Marta Rodriguez compró otro lote. Si los datos se cargaron hace tiempo, ajusta las fechas al período de esas compras.
+**2. Buscar el lote y consultar un pedido.** Tras una carga nueva, la búsqueda por defecto muestra dos pedidos del lote `951357`, el de Jose Luis Vargas de hace 5 días y el de Luis Antonio de hace 8 días. Puedes marcar ambos y pulsar **Alert selected**. Jose tiene correo y teléfono. Luis tiene solo correo. El intervalo de 60 días incluye además otro pedido de Luis de hace 45 días. Marta Rodriguez compró otro lote.
 
 ```bash
 lot=951357
@@ -85,7 +85,7 @@ curl -fsS -H "Authorization: Bearer $token" -H 'Accept: text/csv' \
   "$api/orders/export?$filters&page=1&per_page=1" -o "orders-$lot.csv"
 ```
 
-**3. Enviar la alerta y verificarla.** El ejemplo toma únicamente los IDs de la página guardada en `orders`. Con el seeder recién cargado y el intervalo de 60 días, esa página normalmente contiene dos pedidos. Para avisar solo al comprador del pedido abierto, cambia la expresión de `ids` por `[.data[0].id]`. El envío valida el lote y las mismas fechas de la consulta antes de contactar al proveedor.
+**3. Enviar la alerta y verificarla.** El ejemplo toma únicamente los IDs de la página guardada en `orders`. Con el seeder recién cargado y el intervalo de 60 días, esa página contiene tres pedidos de dos clientes. Para avisar solo al comprador del pedido abierto, cambia la expresión de `ids` por `[.data[0].id]`. El envío valida el lote y las mismas fechas de la consulta antes de contactar al proveedor.
 
 ```bash
 ids=$(jq -c '[.data[].id]' <<< "$orders")

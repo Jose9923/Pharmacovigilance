@@ -11,15 +11,10 @@ class OrderItemSeeder extends Seeder
 {
     public function run(): void
     {
-        $purchases = [
-            'ana@example.test' => MedicationSeeder::TARGET,
-            'luis@example.test' => MedicationSeeder::TARGET,
-            'marta@example.test' => MedicationSeeder::OTHER,
-        ];
-
-        foreach ($purchases as $email => $medicationAttributes) {
-            $order = Order::where(OrderSeeder::orderAttributes($email))->firstOrFail();
-            $medication = Medication::where($medicationAttributes)->firstOrFail();
+        foreach (OrderSeeder::PURCHASES as $purchase) {
+            $attributes = OrderSeeder::orderAttributes($purchase['email'], $purchase['days_ago']);
+            $order = Order::where($attributes)->firstOrFail();
+            $medication = Medication::where($purchase['medication'])->firstOrFail();
 
             OrderItem::firstOrCreate(['order_id' => $order->id, 'medication_id' => $medication->id]);
         }

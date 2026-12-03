@@ -17,6 +17,7 @@ class DatabaseSeeder extends Seeder
 
         try {
             $this->call([
+                RoleSeeder::class,
                 UserSeeder::class,
                 CustomerSeeder::class,
                 MedicationSeeder::class,

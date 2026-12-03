@@ -21,6 +21,7 @@ class PatchUserRequest extends FormRequest
         ]);
 
         return [
+            'role' => ['sometimes', 'bail', 'required', 'string', 'exists:roles,name'],
             'username' => [
                 'sometimes',
                 'bail',
@@ -46,6 +47,9 @@ class PatchUserRequest extends FormRequest
     public function messages(): array
     {
         return [
+            'role.required' => 'Indica el rol del usuario.',
+            'role.string' => 'El rol debe ser texto.',
+            'role.exists' => 'El rol seleccionado no existe.',
             'username.required' => 'El nombre de usuario es obligatorio.',
             'username.string' => 'El nombre de usuario debe ser texto.',
             'username.max' => 'El nombre de usuario admite hasta :max caracteres.',

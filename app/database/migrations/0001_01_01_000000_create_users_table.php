@@ -12,6 +12,7 @@ return new class extends Migration
             $table->id();
             $table->string('username')->unique();
             $table->string('password');
+            $table->foreignId('role_id')->default(1)->constrained('roles')->restrictOnDelete();
             $table->rememberToken();
             $table->timestamps();
         });

@@ -128,6 +128,22 @@ docker compose exec app php artisan migrate:status
 
 Estas migraciones crean las tablas definidas por el proyecto; la configuración Docker no implementa las entidades del módulo.
 
+Para cargar solo las cuentas de ejemplo, ejecuta `docker compose exec app php artisan db:seed --class=UserSeeder`. Se crean `demo.admin` (administrador), `demo.operador` (operador) y `demo.farmacia` (consulta), las tres con la contraseña inicial `password`. Las cuentas existentes conservan su rol y su contraseña al repetir la carga.
+
+Las cuentas nuevas reciben el rol de consulta por defecto. El administrador puede asignar un perfil con `PATCH /api/users/{id}` enviando, por ejemplo, `{"role":"operador"}`.
+
+### Editar los permisos de un rol
+
+Usa el JWT de un administrador para consultar y modificar los permisos desde la API. Los cambios se aplican en la siguiente petición de cada usuario del rol.
+
+| Método y ruta | Acción |
+| --- | --- |
+| `GET /api/permissions` | Lista los permisos disponibles. |
+| `GET /api/roles` | Muestra los roles con sus permisos actuales. |
+| `PUT /api/roles/{role}/permissions` | Reemplaza la lista completa del rol indicado por nombre. |
+
+Por ejemplo, enviar `{"permissions":["operations.read","alerts.send"]}` a `PUT /api/roles/operador/permissions` permite consultar datos y enviar alertas. Enviar `{"permissions":[]}` retira todos sus permisos.
+
 ## 6. Instalar y compilar el frontend
 
 Si existe `package-lock.json`:

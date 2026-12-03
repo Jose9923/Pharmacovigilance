@@ -17,21 +17,20 @@ class UserRepository
         return User::query()->findOrFail($id);
     }
 
-    public function create(array $data): User
+    public function lockForUpdate(int $id): User
     {
-        return User::query()->create($data);
+        return User::query()->lockForUpdate()->findOrFail($id);
     }
 
-    public function update(int $id, array $data): User
+    public function save(User $user): User
     {
-        $user = $this->findOrFail($id);
-        $user->update($data);
+        $user->save();
 
         return $user;
     }
 
-    public function delete(int $id): void
+    public function delete(User $user): void
     {
-        $this->findOrFail($id)->delete();
+        $user->delete();
     }
 }

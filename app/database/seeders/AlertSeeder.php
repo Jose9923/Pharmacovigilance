@@ -11,7 +11,7 @@ class AlertSeeder extends Seeder
 {
     public function run(): void
     {
-        $operator = User::where('username', UserSeeder::USERNAME)->firstOrFail();
+        $operator = User::where('username', UserSeeder::OPERATOR_USERNAME)->firstOrFail();
         $order = Order::where(OrderSeeder::orderAttributes('marta@example.test'))->firstOrFail();
         $medication = $order->medications()->where(MedicationSeeder::OTHER)->firstOrFail();
         $purchaseTimestamp = strtotime($order->purchase_date->format('Y-m-d H:i:s').' UTC');

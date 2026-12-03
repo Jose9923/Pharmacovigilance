@@ -28,7 +28,7 @@ class UserController extends Controller
     public function store(UserRequest $request, UserService $userService): JsonResponse
     {
         try {
-            $user = $userService->create($request->validated());
+            $user = $userService->create($request->validated(), $request->user());
 
             return ApiResponse::success($user, 'Usuario creado', 201);
         } catch (Throwable $exception) {
@@ -49,18 +49,18 @@ class UserController extends Controller
 
     public function update(ResourceIdRequest $resource, UserRequest $request, UserService $userService): JsonResponse
     {
-        return $this->updateUser((int) $resource->validated('id'), $request->validated(), $userService);
+        return $this->updateUser((int) $resource->validated('id'), $request, $userService);
     }
 
     public function patch(ResourceIdRequest $resource, PatchUserRequest $request, UserService $userService): JsonResponse
     {
-        return $this->updateUser((int) $resource->validated('id'), $request->validated(), $userService);
+        return $this->updateUser((int) $resource->validated('id'), $request, $userService);
     }
 
-    private function updateUser(int $id, array $data, UserService $userService): JsonResponse
+    private function updateUser(int $id, UserRequest|PatchUserRequest $request, UserService $userService): JsonResponse
     {
         try {
-            $user = $userService->update($id, $data);
+            $user = $userService->update($id, $request->validated(), $request->user());
 
             return ApiResponse::success($user, 'Usuario actualizado');
         } catch (Throwable $exception) {
@@ -71,7 +71,7 @@ class UserController extends Controller
     public function destroy(ResourceIdRequest $request, UserService $userService): JsonResponse
     {
         try {
-            $userService->delete((int) $request->validated('id'));
+            $userService->delete((int) $request->validated('id'), $request->user());
 
             return ApiResponse::success(null, 'Usuario eliminado');
         } catch (Throwable $exception) {

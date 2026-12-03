@@ -4,19 +4,26 @@ namespace Database\Seeders;
 
 use App\Models\User;
 use Illuminate\Database\Seeder;
-use Illuminate\Support\Facades\Hash;
 
 class UserSeeder extends Seeder
 {
     public const USERNAME = 'demo.farmacia';
 
+    public const OPERATOR_USERNAME = 'demo.operador';
+
     public function run(): void
     {
-        $password = 'password';
+        $users = [
+            self::USERNAME => 'consulta',
+            self::OPERATOR_USERNAME => 'operador',
+            'demo.admin' => 'administrador',
+        ];
 
-        User::updateOrCreate(
-            ['username' => self::USERNAME],
-            ['password' => Hash::make($password)]
-        );
+        foreach ($users as $username => $role) {
+            User::firstOrCreate(
+                ['username' => $username],
+                ['role' => $role, 'password' => 'password'],
+            );
+        }
     }
 }

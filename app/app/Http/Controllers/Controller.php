@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Helpers\ApiResponse;
+use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Auth\AuthenticationException;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Database\QueryException;
@@ -23,6 +24,10 @@ abstract class Controller
     {
         if ($exception instanceof AuthenticationException) {
             return ApiResponse::error('Credenciales no válidas', 401);
+        }
+
+        if ($exception instanceof AuthorizationException) {
+            return ApiResponse::error($exception->getMessage(), 403);
         }
 
         if ($exception instanceof TokenInvalidException || $exception instanceof TokenExpiredException

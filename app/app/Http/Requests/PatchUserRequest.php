@@ -47,17 +47,17 @@ class PatchUserRequest extends FormRequest
     public function messages(): array
     {
         return [
-            'role.required' => 'Indica el rol del usuario.',
-            'role.string' => 'El rol debe ser texto.',
-            'role.exists' => 'El rol seleccionado no existe.',
-            'username.required' => 'El nombre de usuario es obligatorio.',
-            'username.string' => 'El nombre de usuario debe ser texto.',
-            'username.max' => 'El nombre de usuario admite hasta :max caracteres.',
-            'username.unique' => 'El nombre de usuario ya está registrado.',
-            'password.required' => 'La contraseña es obligatoria.',
-            'password.string' => 'La contraseña debe ser texto.',
-            'password.min' => 'La contraseña debe tener al menos :min caracteres.',
-            'password.regex' => 'La contraseña supera el límite de bytes de bcrypt o contiene un carácter nulo.',
+            'role.required' => 'Select a user role.',
+            'role.string' => 'The role must be text.',
+            'role.exists' => 'The selected role does not exist.',
+            'username.required' => 'A username is required.',
+            'username.string' => 'The username must be text.',
+            'username.max' => 'The username may contain up to :max characters.',
+            'username.unique' => 'This username is already in use.',
+            'password.required' => 'A password is required.',
+            'password.string' => 'The password must be text.',
+            'password.min' => 'The password must contain at least :min characters.',
+            'password.regex' => 'The password exceeds the bcrypt byte limit or contains a null character.',
         ];
     }
 }

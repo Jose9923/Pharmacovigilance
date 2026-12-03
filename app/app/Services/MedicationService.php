@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Models\Medication;
 use App\Repositories\MedicationRepository;
 use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\DB;
 use Symfony\Component\HttpKernel\Exception\ConflictHttpException;
 use Throwable;
@@ -16,6 +17,11 @@ class MedicationService
     public function all(): Collection
     {
         return $this->medications->all();
+    }
+
+    public function paginate(int $page, int $perPage): LengthAwarePaginator
+    {
+        return $this->medications->paginate($page, $perPage);
     }
 
     public function findOrFail(int $id): Medication
@@ -37,7 +43,7 @@ class MedicationService
 
             if (isset($data['lot_number']) && $data['lot_number'] !== $medication->lot_number
                 && $this->medications->hasAlerts($medication)) {
-                throw new ConflictHttpException('El lote de este medicamento tiene alertas registradas.');
+                throw new ConflictHttpException('The lot number cannot be changed because this medication has recorded alerts.');
             }
 
             $medication = $this->medications->updateLockedMedication($medication, $data);

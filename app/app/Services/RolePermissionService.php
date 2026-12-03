@@ -40,7 +40,7 @@ class RolePermissionService
             $found = array_keys($idsByName);
 
             if (array_diff($names, $found)) {
-                throw ValidationException::withMessages(['permissions' => 'La lista contiene un permiso desconocido.']);
+                throw ValidationException::withMessages(['permissions' => 'The list contains an unknown permission.']);
             }
 
             $this->repository->replacePermissions($role, array_values($idsByName));

@@ -29,9 +29,9 @@ class OrderService
     {
         $file = new SplTempFileObject;
         if ($file->fwrite("\xEF\xBB\xBF") !== 3) {
-            throw new RuntimeException('No se pudo iniciar el archivo CSV.');
+            throw new RuntimeException('The CSV file could not be created.');
         }
-        $this->writeCsvRow($file, ['Pedido', 'Fecha de compra', 'Cliente', 'Correo', 'Teléfono']);
+        $this->writeCsvRow($file, ['Order', 'Purchase date', 'Customer', 'Email', 'Phone']);
 
         DB::beginTransaction();
 
@@ -47,7 +47,7 @@ class OrderService
             }
 
             if (! $file->fflush()) {
-                throw new RuntimeException('No se pudo completar el archivo CSV.');
+                throw new RuntimeException('The CSV file could not be completed.');
             }
             DB::commit();
         } catch (Throwable $exception) {
@@ -69,7 +69,7 @@ class OrderService
     private function writeCsvRow(SplTempFileObject $file, array $fields): void
     {
         if (! $file->fputcsv($fields, ',', '"', '', "\r\n")) {
-            throw new RuntimeException('No se pudo escribir la fila del archivo CSV.');
+            throw new RuntimeException('The row could not be written to the CSV file.');
         }
     }
 
@@ -97,7 +97,7 @@ class OrderService
             $order = $this->orders->lockForUpdate($id);
             if (isset($data['customer_id']) && (int) $data['customer_id'] !== (int) $order->customer_id
                 && $this->orders->hasAlerts($order)) {
-                throw new ConflictHttpException('El pedido tiene alertas enviadas al comprador registrado.');
+                throw new ConflictHttpException('The customer cannot be changed because alerts for this order have already been sent to the current customer.');
             }
 
             $order = $this->orders->updateLockedOrder($order, $data);

@@ -20,10 +20,10 @@ use Throwable;
 
 abstract class Controller
 {
-    protected function crudError(Throwable $exception, string $notFoundMessage = 'Registro no encontrado'): JsonResponse
+    protected function crudError(Throwable $exception, string $notFoundMessage = 'Record not found'): JsonResponse
     {
         if ($exception instanceof AuthenticationException) {
-            return ApiResponse::error('Credenciales no válidas', 401);
+            return ApiResponse::error('Invalid credentials', 401);
         }
 
         if ($exception instanceof AuthorizationException) {
@@ -32,7 +32,7 @@ abstract class Controller
 
         if ($exception instanceof TokenInvalidException || $exception instanceof TokenExpiredException
             || $exception instanceof InvalidClaimException || $exception instanceof UserNotDefinedException) {
-            return ApiResponse::error('El token no se puede renovar', 401)
+            return ApiResponse::error('The token could not be refreshed', 401)
                 ->header('WWW-Authenticate', 'Bearer');
         }
 
@@ -41,7 +41,7 @@ abstract class Controller
         }
 
         if ($exception instanceof ValidationException) {
-            return ApiResponse::error('Error de validación', 422, $exception->errors());
+            return ApiResponse::error('Validation failed', 422, $exception->errors());
         }
 
         if ($exception instanceof ConflictHttpException) {
@@ -49,14 +49,14 @@ abstract class Controller
         }
 
         if ($exception instanceof UniqueConstraintViolationException) {
-            return ApiResponse::error('Ya existe un registro con esos datos', 409);
+            return ApiResponse::error('A record with these details already exists', 409);
         }
 
         if ($exception instanceof QueryException && ($exception->errorInfo[0] ?? null) === '23000') {
-            return ApiResponse::error('La operación entra en conflicto con datos relacionados', 409);
+            return ApiResponse::error('This operation conflicts with a related record', 409);
         }
 
-        Log::error('Error al procesar la operación', [
+        Log::error('The operation could not be completed', [
             'action' => request()->route()?->getActionName(),
             'exception_type' => $exception::class,
             'file' => $exception->getFile(),

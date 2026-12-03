@@ -4,12 +4,18 @@ namespace App\Repositories;
 
 use App\Models\Medication;
 use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Pagination\LengthAwarePaginator;
 
 class MedicationRepository
 {
     public function all(): Collection
     {
         return Medication::query()->orderBy('id')->get();
+    }
+
+    public function paginate(int $page, int $perPage): LengthAwarePaginator
+    {
+        return QueryPagination::paginate(Medication::query()->orderBy('id'), $page, $perPage);
     }
 
     public function findOrFail(int $id): Medication

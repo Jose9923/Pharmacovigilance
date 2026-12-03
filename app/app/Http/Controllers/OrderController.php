@@ -17,7 +17,7 @@ class OrderController extends Controller
     public function index(OrderIndexRequest $request, OrderService $service): JsonResponse
     {
         try {
-            return ApiResponse::success($service->listOrders($request->validated()), 'Pedidos consultados');
+            return ApiResponse::success($service->listOrders($request->validated()), 'Orders retrieved');
         } catch (Throwable $exception) {
             return $this->crudError($exception);
         }
@@ -28,7 +28,7 @@ class OrderController extends Controller
         try {
             $file = $service->exportCsv($request->validated());
 
-            return response()->download($file, 'pedidos.csv', [
+            return response()->download($file, 'orders.csv', [
                 'Content-Type' => 'text/csv; charset=UTF-8',
                 'Cache-Control' => 'no-store',
             ])->setPrivate();
@@ -42,7 +42,7 @@ class OrderController extends Controller
         try {
             $order = $service->create($request->validated());
 
-            return ApiResponse::success($order, 'Pedido creado', 201);
+            return ApiResponse::success($order, 'Order created', 201);
         } catch (Throwable $exception) {
             return $this->crudError($exception);
         }
@@ -53,7 +53,7 @@ class OrderController extends Controller
         try {
             $order = $service->findOrFail((int) $request->validated('id'));
 
-            return ApiResponse::success($order, 'Pedido consultado');
+            return ApiResponse::success($order, 'Order retrieved');
         } catch (Throwable $exception) {
             return $this->crudError($exception);
         }
@@ -74,7 +74,7 @@ class OrderController extends Controller
         try {
             $order = $service->update($id, $data);
 
-            return ApiResponse::success($order, 'Pedido actualizado');
+            return ApiResponse::success($order, 'Order updated');
         } catch (Throwable $exception) {
             return $this->crudError($exception);
         }
@@ -85,7 +85,7 @@ class OrderController extends Controller
         try {
             $service->delete((int) $request->validated('id'));
 
-            return ApiResponse::success(null, 'Pedido eliminado');
+            return ApiResponse::success(null, 'Order deleted');
         } catch (Throwable $exception) {
             return $this->crudError($exception);
         }

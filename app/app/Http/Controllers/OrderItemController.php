@@ -15,7 +15,7 @@ class OrderItemController extends Controller
     public function index(OrderItemService $service): JsonResponse
     {
         try {
-            return ApiResponse::success($service->all(), 'Ítems de pedido consultados');
+            return ApiResponse::success($service->all(), 'Order items retrieved');
         } catch (Throwable $exception) {
             return $this->crudError($exception);
         }
@@ -26,7 +26,7 @@ class OrderItemController extends Controller
         try {
             $orderItem = $service->create($request->validated());
 
-            return ApiResponse::success($orderItem, 'Ítem de pedido creado', 201);
+            return ApiResponse::success($orderItem, 'Order item created', 201);
         } catch (Throwable $exception) {
             return $this->crudError($exception);
         }
@@ -37,7 +37,7 @@ class OrderItemController extends Controller
         try {
             $orderItem = $service->findOrFail((int) $request->validated('id'));
 
-            return ApiResponse::success($orderItem, 'Ítem de pedido consultado');
+            return ApiResponse::success($orderItem, 'Order item retrieved');
         } catch (Throwable $exception) {
             return $this->crudError($exception);
         }
@@ -58,7 +58,7 @@ class OrderItemController extends Controller
         try {
             $orderItem = $service->update($id, $data);
 
-            return ApiResponse::success($orderItem, 'Ítem de pedido actualizado');
+            return ApiResponse::success($orderItem, 'Order item updated');
         } catch (Throwable $exception) {
             return $this->crudError($exception);
         }
@@ -69,7 +69,7 @@ class OrderItemController extends Controller
         try {
             $service->delete((int) $request->validated('id'));
 
-            return ApiResponse::success(null, 'Ítem de pedido eliminado');
+            return ApiResponse::success(null, 'Order item deleted');
         } catch (Throwable $exception) {
             return $this->crudError($exception);
         }

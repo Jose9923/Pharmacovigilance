@@ -35,12 +35,12 @@ class SearchByLotRequest extends FormRequest
     public function messages(): array
     {
         return [
-            'lot.required' => 'Ingresa el número de lote.',
-            'lot.string' => 'El número de lote debe ser texto.',
-            'lot.max' => 'El número de lote admite hasta 255 caracteres.',
-            'start_date.date_format' => 'La fecha inicial debe ser una fecha válida con formato AAAA-MM-DD.',
-            'end_date.date_format' => 'La fecha final debe ser una fecha válida con formato AAAA-MM-DD.',
-            'end_date.after_or_equal' => 'La fecha final debe ser igual o posterior a la inicial.',
+            'lot.required' => 'Enter the lot number.',
+            'lot.string' => 'The lot number must be text.',
+            'lot.max' => 'The lot number may contain up to 255 characters.',
+            'start_date.date_format' => 'Enter a valid start date in YYYY-MM-DD format.',
+            'end_date.date_format' => 'Enter a valid end date in YYYY-MM-DD format.',
+            'end_date.after_or_equal' => 'The end date must be on or after the start date.',
         ];
     }
 }

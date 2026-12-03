@@ -1,8 +1,8 @@
-Hola, {!! $customerName !!}.
+Hello {!! $customerName !!},
 
-La farmacia ha emitido una alerta sobre el lote {!! $lot !!}, que figura en su compra.
+Your pharmacy has issued a safety alert for lot {!! $lot !!}. Our records show that you purchased medication from this lot.
 
-Medicamentos del lote
+Medications in this lot
 @foreach ($medicationNames as $medicationName)
 - {!! $medicationName !!}
 @endforeach
@@ -11,4 +11,4 @@ Medicamentos del lote
 {!! $additionalMessage !!}
 
 @endisset
-Comuníquese con la farmacia donde realizó la compra y mencione el número de lote para recibir indicaciones.
+Contact the pharmacy where you made the purchase. Give them the lot number so they can advise you.

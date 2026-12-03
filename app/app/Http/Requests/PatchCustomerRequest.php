@@ -23,15 +23,15 @@ class PatchCustomerRequest extends FormRequest
     public function messages(): array
     {
         return [
-            'name.required' => 'El nombre del cliente es obligatorio.',
-            'name.string' => 'El nombre del cliente debe ser texto.',
-            'name.max' => 'El nombre del cliente admite hasta :max caracteres.',
-            'email.required' => 'El correo electrónico es obligatorio.',
-            'email.string' => 'El correo electrónico debe ser texto.',
-            'email.email' => 'Introduce una dirección de correo electrónico válida.',
-            'email.max' => 'El correo electrónico admite hasta :max caracteres.',
-            'phone.string' => 'El teléfono debe ser texto.',
-            'phone.max' => 'El teléfono admite hasta :max caracteres.',
+            'name.required' => 'A customer name is required.',
+            'name.string' => 'The customer name must be text.',
+            'name.max' => 'The customer name may contain up to :max characters.',
+            'email.required' => 'An email address is required.',
+            'email.string' => 'The email address must be text.',
+            'email.email' => 'Enter a valid email address.',
+            'email.max' => 'The email address may contain up to :max characters.',
+            'phone.string' => 'The phone number must be text.',
+            'phone.max' => 'The phone number may contain up to :max characters.',
         ];
     }
 }

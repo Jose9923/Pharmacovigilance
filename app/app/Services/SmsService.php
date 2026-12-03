@@ -36,10 +36,10 @@ class SmsService
                 ->post($url, [
                     'From' => $from,
                     'To' => $recipient,
-                    'Body' => "La farmacia ha emitido una alerta sobre el lote {$lot} de su compra. Contacte a la farmacia para recibir indicaciones.",
+                    'Body' => "Your pharmacy has issued a safety alert for lot {$lot} in your purchase. Contact your pharmacy for guidance.",
                 ]);
         } catch (ConnectionException) {
-            throw new AlertDeliveryException('No se pudo conectar con el proveedor de SMS.');
+            throw new AlertDeliveryException('Could not connect to the SMS provider.');
         }
 
         $messageSid = $response->json('sid');
@@ -47,7 +47,7 @@ class SmsService
         if ($response->status() !== 201 || ! is_string($messageSid)
             || ! preg_match('/^(SM|MM)[0-9a-fA-F]{32}\z/', $messageSid)
             || in_array($response->json('status'), ['failed', 'undelivered', 'canceled'], true)) {
-            throw new AlertDeliveryException('El proveedor no aceptó el SMS.');
+            throw new AlertDeliveryException('The SMS provider did not accept the message.');
         }
 
         return 'sent';

@@ -34,12 +34,12 @@ class UpdateRolePermissionsRequest extends FormRequest
     public function messages(): array
     {
         return [
-            'permissions.present' => 'Incluye la lista de permisos del rol.',
-            'permissions.array' => 'Los permisos deben enviarse en una lista.',
-            'permissions.list' => 'Los permisos deben enviarse en una lista.',
-            'permissions.*.required' => 'Cada permiso debe tener un nombre.',
-            'permissions.*.string' => 'El nombre de cada permiso debe ser texto.',
-            'permissions.*.distinct' => 'Cada permiso debe aparecer una sola vez.',
+            'permissions.present' => 'Include the list of permissions for this role.',
+            'permissions.array' => 'Provide the permissions as a list.',
+            'permissions.list' => 'Provide the permissions as a list.',
+            'permissions.*.required' => 'Each permission must have a name.',
+            'permissions.*.string' => 'Each permission name must be text.',
+            'permissions.*.distinct' => 'List each permission only once.',
         ];
     }
 }

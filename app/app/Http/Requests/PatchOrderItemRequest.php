@@ -22,16 +22,16 @@ class PatchOrderItemRequest extends FormRequest
     public function messages(): array
     {
         return [
-            'order_id.required' => 'El identificador del pedido es obligatorio.',
-            'order_id.integer' => 'El identificador del pedido debe ser un número entero.',
-            'order_id.numeric' => 'El identificador del pedido debe ser numérico.',
-            'order_id.min' => 'El identificador del pedido debe ser mayor que cero.',
-            'order_id.exists' => 'El pedido seleccionado no existe.',
-            'medication_id.required' => 'El identificador del medicamento es obligatorio.',
-            'medication_id.integer' => 'El identificador del medicamento debe ser un número entero.',
-            'medication_id.numeric' => 'El identificador del medicamento debe ser numérico.',
-            'medication_id.min' => 'El identificador del medicamento debe ser mayor que cero.',
-            'medication_id.exists' => 'El medicamento seleccionado no existe.',
+            'order_id.required' => 'An order ID is required.',
+            'order_id.integer' => 'The order ID must be an integer.',
+            'order_id.numeric' => 'The order ID must be numeric.',
+            'order_id.min' => 'The order ID must be greater than zero.',
+            'order_id.exists' => 'The selected order does not exist.',
+            'medication_id.required' => 'A medication ID is required.',
+            'medication_id.integer' => 'The medication ID must be an integer.',
+            'medication_id.numeric' => 'The medication ID must be numeric.',
+            'medication_id.min' => 'The medication ID must be greater than zero.',
+            'medication_id.exists' => 'The selected medication does not exist.',
         ];
     }
 }

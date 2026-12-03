@@ -22,11 +22,11 @@ class LoginRequest extends FormRequest
     public function messages(): array
     {
         return [
-            'username.required' => 'Ingresa el nombre de usuario.',
-            'username.string' => 'El nombre de usuario debe ser texto.',
-            'username.max' => 'El nombre de usuario admite hasta 255 caracteres.',
-            'password.required' => 'Ingresa la contraseña.',
-            'password.string' => 'La contraseña debe ser texto.',
+            'username.required' => 'Enter your username.',
+            'username.string' => 'The username must be text.',
+            'username.max' => 'The username may contain up to 255 characters.',
+            'password.required' => 'Enter your password.',
+            'password.string' => 'The password must be text.',
         ];
     }
 }

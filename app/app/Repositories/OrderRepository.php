@@ -17,18 +17,11 @@ class OrderRepository
 
     public function paginate(array $filters, ?PurchaseDateRange $range): LengthAwarePaginator
     {
-        $page = (int) ($filters['page'] ?? 1);
-        $perPage = (int) ($filters['per_page'] ?? 15);
-        $query = $this->listing($filters, $range);
-        $total = $query->count();
-
-        // Solo calculamos el desplazamiento cuando existe al menos una fila en esa página.
-        $items = [];
-        if ($total > 0 && $page - 1 <= intdiv($total - 1, $perPage)) {
-            $items = $query->forPage($page, $perPage)->get();
-        }
-
-        return new LengthAwarePaginator($items, $total, $perPage, $page);
+        return QueryPagination::paginate(
+            $this->listing($filters, $range),
+            (int) ($filters['page'] ?? 1),
+            (int) ($filters['per_page'] ?? 15),
+        );
     }
 
     public function forExport(array $filters, ?PurchaseDateRange $range): LazyCollection

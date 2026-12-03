@@ -4,12 +4,18 @@ namespace App\Repositories;
 
 use App\Models\Customer;
 use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Pagination\LengthAwarePaginator;
 
 class CustomerRepository
 {
     public function all(): Collection
     {
         return Customer::query()->orderBy('id')->get();
+    }
+
+    public function paginate(int $page, int $perPage): LengthAwarePaginator
+    {
+        return QueryPagination::paginate(Customer::query()->orderBy('id'), $page, $perPage);
     }
 
     public function findOrFail(int $id): Customer

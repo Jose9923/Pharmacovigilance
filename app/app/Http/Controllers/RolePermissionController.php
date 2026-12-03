@@ -13,7 +13,7 @@ class RolePermissionController extends Controller
     public function roles(RolePermissionService $service): JsonResponse
     {
         try {
-            return ApiResponse::success($service->roles(), 'Roles consultados');
+            return ApiResponse::success($service->roles(), 'Roles retrieved');
         } catch (Throwable $exception) {
             return $this->crudError($exception);
         }
@@ -22,7 +22,7 @@ class RolePermissionController extends Controller
     public function permissions(RolePermissionService $service): JsonResponse
     {
         try {
-            return ApiResponse::success($service->permissions(), 'Permisos consultados');
+            return ApiResponse::success($service->permissions(), 'Permissions retrieved');
         } catch (Throwable $exception) {
             return $this->crudError($exception);
         }
@@ -33,9 +33,9 @@ class RolePermissionController extends Controller
         try {
             $updated = $service->replacePermissions($role, $request->validated('permissions'));
 
-            return ApiResponse::success($updated, 'Permisos del rol actualizados');
+            return ApiResponse::success($updated, 'Role permissions updated');
         } catch (Throwable $exception) {
-            return $this->crudError($exception, notFoundMessage: 'Rol no encontrado');
+            return $this->crudError($exception, notFoundMessage: 'Role not found');
         }
     }
 }

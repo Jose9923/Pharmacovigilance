@@ -81,17 +81,17 @@ class AlertService
         $order = $this->alerts->lockOrders([$orderId])->first();
 
         if (! $order) {
-            throw ValidationException::withMessages(['order_id' => 'El pedido seleccionado no existe.']);
+            throw ValidationException::withMessages(['order_id' => 'The selected order does not exist.']);
         }
 
         if ($this->alerts->lockPurchasedMedications([$orderId], $medicationId)->isEmpty()) {
-            throw ValidationException::withMessages(['medication_id' => 'El medicamento no pertenece al pedido.']);
+            throw ValidationException::withMessages(['medication_id' => 'The medication is not part of this order.']);
         }
 
         $this->alerts->lockCustomer($order->customer_id);
 
         if ($this->alerts->alreadyRecorded($orderId, $medicationId, $exceptId, $channel)) {
-            throw new ConflictHttpException('Ya existe una alerta por ese canal para este medicamento en el pedido.');
+            throw new ConflictHttpException('An alert already exists for this medication, order, and delivery channel.');
         }
 
         return ['order_id' => $orderId, 'medication_id' => $medicationId, 'customer_id' => $order->customer_id, 'channel' => $channel];
@@ -111,7 +111,7 @@ class AlertService
 
         if ($orders->isEmpty() || $orders->count() !== count($orderIds)) {
             throw ValidationException::withMessages([
-                'order_ids' => 'Todos los pedidos deben contener el lote indicado y estar dentro del período seleccionado.',
+                'order_ids' => 'All selected orders must contain the specified lot and have a purchase date within the selected period.',
             ]);
         }
 
@@ -128,7 +128,7 @@ class AlertService
                 try {
                     $status = $this->notifyCustomer($actorId, $customerId, $lot, $ids, $channel, $subject, $body, $range);
                 } catch (TransportExceptionInterface|AlertDeliveryException $exception) {
-                    Log::error('El proveedor no confirmó el envío de la alerta', [
+                    Log::error('The provider did not confirm that it accepted the alert', [
                         'channel' => $channel,
                         'customer_id' => $customerId,
                         'exception_type' => $exception::class,
@@ -171,7 +171,7 @@ class AlertService
             $orders = $this->alerts->ordersForLot($lot, $orderIds, $range);
 
             if ($orders->where('customer_id', $customerId)->count() !== count($orderIds)) {
-                throw ValidationException::withMessages(['order_ids' => 'La selección de pedidos cambió. Revisa el lote, el período y el cliente.']);
+                throw ValidationException::withMessages(['order_ids' => 'The selected orders have changed. Check the lot number, date range, and customer.']);
             }
 
             $purchases = $this->alerts->pendingPurchases($customerId, $lot, $orderIds, $channel, $range);
@@ -192,7 +192,7 @@ class AlertService
                     return $status;
                 }
             } else {
-                $subject ??= 'Alerta de farmacovigilancia';
+                $subject ??= 'Medication safety alert';
                 $emailBody = view('emails.lot-alert-text', [
                     'customerName' => $customer->name,
                     'lot' => $lot,
@@ -204,7 +204,7 @@ class AlertService
                     ->send(new MessageMail($subject, $emailBody));
 
                 if ($receipt === null) {
-                    throw new AlertDeliveryException('El transporte no aceptó el correo de alerta.');
+                    throw new AlertDeliveryException('The email provider did not accept the alert.');
                 }
             }
 

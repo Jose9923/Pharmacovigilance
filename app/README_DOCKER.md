@@ -126,7 +126,7 @@ docker compose exec app php artisan migrate:status
 
 La migración crea las tablas de la aplicación y `--seed` carga las cuentas, clientes, medicamentos, pedidos y alertas de ejemplo.
 
-Para cargar solo las cuentas de ejemplo, ejecuta `docker compose exec app php artisan db:seed --class=UserSeeder`. Se crean `demo.admin` (administrador), `demo.operador` (operador) y `demo.farmacia` (consulta), las tres con la contraseña inicial `password`. Las cuentas existentes conservan su rol y su contraseña al repetir la carga.
+Para cargar solo las cuentas de ejemplo, ejecuta `docker compose exec app php artisan db:seed --class=UserSeeder`. Cada usuario tiene el nombre de su rol. Usa `administrador` para gestionar usuarios y permisos, `operador` para consultar pedidos y enviar alertas, o `consulta` para el acceso de lectura. Los tres usan la contraseña inicial `password`.
 
 Las cuentas nuevas reciben el rol de consulta por defecto. El administrador puede asignar un perfil con `PATCH /api/users/{id}` enviando, por ejemplo, `{"role":"operador"}`.
 
@@ -147,10 +147,10 @@ Por ejemplo, enviar `{"permissions":["operations.read","alerts.send"]}` a `PUT /
 Con el permiso `alerts.send`, llama a `POST /api/alerts/send` con el lote y los identificadores que devolvió la búsqueda. Si elegiste un intervalo, incluye los mismos `start_date` y `end_date`. Al omitir `channels` se utiliza el correo. El siguiente ejemplo ilustra el formato:
 
 ```json
-{"lot":"951357","order_ids":[1],"channels":["email","sms"],"subject":"Aviso sobre el lote 951357","body":"Comuníquese con la farmacia por el lote 951357 de su compra."}
+{"lot":"951357","order_ids":[1],"channels":["email","sms"],"subject":"Safety alert for lot 951357","body":"Contact the pharmacy about lot 951357 from your purchase."}
 ```
 
-`subject` y `body` son opcionales y solo afectan al correo. El asunto predeterminado es «Alerta de farmacovigilancia». La plantilla incluye el cliente, el lote, los medicamentos y la indicación de contactar a la farmacia. El texto de `body` se añade a esa información y admite saltos de línea.
+`subject` y `body` son opcionales y solo afectan al correo. El asunto predeterminado es «Medication safety alert». La plantilla incluye el cliente, el lote, los medicamentos y la indicación de contactar a la farmacia. El texto de `body` se añade a esa información y admite saltos de línea.
 
 Para correo, usa `MAIL_MAILER=smtp`, `MAIL_HOST=sandbox.smtp.mailtrap.io` y `MAIL_PORT=2525` en el `.env`. Rellena `MAIL_USERNAME` y `MAIL_PASSWORD` con las credenciales SMTP de tu sandbox. Mailtrap captura allí los mensajes de prueba.
 

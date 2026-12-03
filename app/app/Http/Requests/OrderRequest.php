@@ -22,13 +22,13 @@ class OrderRequest extends FormRequest
     public function messages(): array
     {
         return [
-            'customer_id.required' => 'El identificador del cliente es obligatorio.',
-            'customer_id.integer' => 'El identificador del cliente debe ser un número entero.',
-            'customer_id.numeric' => 'El identificador del cliente debe ser numérico.',
-            'customer_id.min' => 'El identificador del cliente debe ser mayor que cero.',
-            'customer_id.exists' => 'El cliente seleccionado no existe.',
-            'purchase_date.required' => 'La fecha de compra es obligatoria.',
-            'purchase_date.date' => 'La fecha de compra debe ser una fecha válida.',
+            'customer_id.required' => 'A customer ID is required.',
+            'customer_id.integer' => 'The customer ID must be an integer.',
+            'customer_id.numeric' => 'The customer ID must be numeric.',
+            'customer_id.min' => 'The customer ID must be greater than zero.',
+            'customer_id.exists' => 'The selected customer does not exist.',
+            'purchase_date.required' => 'A purchase date is required.',
+            'purchase_date.date' => 'Enter a valid purchase date.',
         ];
     }
 }

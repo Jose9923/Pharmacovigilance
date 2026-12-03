@@ -22,12 +22,12 @@ class PatchMedicationRequest extends FormRequest
     public function messages(): array
     {
         return [
-            'name.required' => 'El nombre del medicamento es obligatorio.',
-            'name.string' => 'El nombre del medicamento debe ser texto.',
-            'name.max' => 'El nombre del medicamento admite hasta :max caracteres.',
-            'lot_number.required' => 'El número de lote es obligatorio.',
-            'lot_number.string' => 'El número de lote debe ser texto.',
-            'lot_number.max' => 'El número de lote admite hasta :max caracteres.',
+            'name.required' => 'A medication name is required.',
+            'name.string' => 'The medication name must be text.',
+            'name.max' => 'The medication name may contain up to :max characters.',
+            'lot_number.required' => 'A lot number is required.',
+            'lot_number.string' => 'The lot number must be text.',
+            'lot_number.max' => 'The lot number may contain up to :max characters.',
         ];
     }
 }

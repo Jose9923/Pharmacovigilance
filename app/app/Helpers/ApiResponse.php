@@ -16,7 +16,7 @@ class ApiResponse
      */
     public static function success(
         $data = null,
-        string $message = 'Operación exitosa',
+        string $message = 'Operation completed successfully',
         int $code = 200
     ): JsonResponse {
         $response = [
@@ -48,7 +48,7 @@ class ApiResponse
      * @param  mixed|null  $errors  Detalles del error.
      */
     public static function error(
-        string $message = 'Error interno del servidor',
+        string $message = 'Internal server error',
         int $code = 500,
         $errors = null
     ): JsonResponse {

@@ -12,7 +12,7 @@ class RequirePermission
     public function handle(Request $request, Closure $next, string $permission): Response
     {
         if (! $request->user()->assignedRole->permissions()->where('permissions.name', $permission)->exists()) {
-            return ApiResponse::error('No tienes permiso para realizar esta acción', 403);
+            return ApiResponse::error('You do not have permission to perform this action', 403);
         }
 
         return $next($request);

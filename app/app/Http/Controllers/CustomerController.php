@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Helpers\ApiResponse;
+use App\Http\Requests\CatalogIndexRequest;
 use App\Http\Requests\CustomerRequest;
 use App\Http\Requests\PatchCustomerRequest;
 use App\Http\Requests\ResourceIdRequest;
@@ -12,12 +13,14 @@ use Throwable;
 
 class CustomerController extends Controller
 {
-    public function index(CustomerService $customerService): JsonResponse
+    public function index(CatalogIndexRequest $request, CustomerService $customerService): JsonResponse
     {
         try {
-            $customers = $customerService->all();
+            $customers = $request->validated() === []
+                ? $customerService->all()
+                : $customerService->paginate($request->integer('page', 1), $request->integer('per_page', 15));
 
-            return ApiResponse::success($customers, 'Clientes consultados');
+            return ApiResponse::success($customers, 'Customers retrieved');
         } catch (Throwable $exception) {
             return $this->crudError($exception);
         }
@@ -28,7 +31,7 @@ class CustomerController extends Controller
         try {
             $customer = $customerService->create($request->validated());
 
-            return ApiResponse::success($customer, 'Cliente creado', 201);
+            return ApiResponse::success($customer, 'Customer created', 201);
         } catch (Throwable $exception) {
             return $this->crudError($exception);
         }
@@ -49,7 +52,7 @@ class CustomerController extends Controller
         try {
             $customer = $customerService->update($id, $data);
 
-            return ApiResponse::success($customer, 'Cliente actualizado');
+            return ApiResponse::success($customer, 'Customer updated');
         } catch (Throwable $exception) {
             return $this->crudError($exception);
         }
@@ -60,7 +63,7 @@ class CustomerController extends Controller
         try {
             $customerService->delete((int) $request->validated('id'));
 
-            return ApiResponse::success(null, 'Cliente eliminado');
+            return ApiResponse::success(null, 'Customer deleted');
         } catch (Throwable $exception) {
             return $this->crudError($exception);
         }
@@ -71,9 +74,9 @@ class CustomerController extends Controller
         try {
             $customer = $customerService->findOrFail((int) $request->validated('id'));
 
-            return ApiResponse::success($customer, 'Cliente consultado');
+            return ApiResponse::success($customer, 'Customer retrieved');
         } catch (Throwable $exception) {
-            return $this->crudError($exception, notFoundMessage: 'Cliente no encontrado');
+            return $this->crudError($exception, notFoundMessage: 'Customer not found');
         }
     }
 }

@@ -7,9 +7,9 @@ use Illuminate\Database\Seeder;
 
 class MedicationSeeder extends Seeder
 {
-    public const TARGET = ['name' => 'Preparado de ejemplo A', 'lot_number' => '951357'];
+    public const TARGET = ['name' => 'Atorvastatina', 'lot_number' => '951357'];
 
-    public const OTHER = ['name' => 'Preparado de ejemplo B', 'lot_number' => '008246'];
+    public const OTHER = ['name' => 'Acetaminofén', 'lot_number' => '008246'];
 
     public function run(): void
     {

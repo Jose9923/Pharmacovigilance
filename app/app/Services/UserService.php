@@ -7,6 +7,7 @@ use App\Repositories\UserRepository;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Auth\AuthenticationException;
 use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
@@ -23,6 +24,11 @@ class UserService
     public function all(): Collection
     {
         return $this->users->all();
+    }
+
+    public function paginate(int $page, int $perPage): LengthAwarePaginator
+    {
+        return $this->users->paginate($page, $perPage);
     }
 
     public function findOrFail(int $id): User
@@ -77,7 +83,7 @@ class UserService
     private function ensureCanManage(User $actor, User $user): void
     {
         if ($actor->role !== 'administrador' && $user->role === 'administrador') {
-            throw new AuthorizationException('Solo un administrador puede asignar ese rol o modificar una cuenta administradora.');
+            throw new AuthorizationException('Only administrators can assign this role or change an administrator account.');
         }
     }
 
@@ -87,7 +93,7 @@ class UserService
         $token = $guard->attempt($credentials);
 
         if (! $token) {
-            throw new AuthenticationException('Credenciales no válidas', ['api']);
+            throw new AuthenticationException('Invalid credentials', ['api']);
         }
 
         return $this->tokenResponse($guard, $token);

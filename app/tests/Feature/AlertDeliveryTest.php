@@ -74,8 +74,8 @@ class AlertDeliveryTest extends TestCase
         $this->assertCount(1, $inbox);
         $email = $inbox->sole()->getOriginalMessage();
         $this->assertSame($this->customer->email, $email->getTo()[0]->getAddress());
-        $this->assertSame('Alerta de farmacovigilancia', $email->getSubject());
-        $this->assertStringContainsString('La farmacia ha emitido una alerta sobre el lote '.self::LOT, $email->getTextBody());
+        $this->assertSame('Medication safety alert', $email->getSubject());
+        $this->assertStringContainsString('Your pharmacy has issued a safety alert for lot '.self::LOT, $email->getTextBody());
 
         $this->sendAlert($orders, ['sms'])->assertOk()->assertJsonPath('data.sent_customers', 1)
             ->assertJsonPath('data.deliveries.0.status', 'sent')->assertJsonPath('data.deliveries.0.channel', 'sms');
@@ -112,7 +112,7 @@ class AlertDeliveryTest extends TestCase
 
         $email = Mail::mailer('array')->getSymfonyTransport()->messages()->sole()->getOriginalMessage();
         $this->assertSame('Información de la farmacia', $email->getSubject());
-        $this->assertStringContainsString('La farmacia ha emitido una alerta sobre el lote '.self::LOT, $email->getTextBody());
+        $this->assertStringContainsString('Your pharmacy has issued a safety alert for lot '.self::LOT, $email->getTextBody());
     }
 
     public function test_custom_multiline_body_is_plain_text_and_keeps_the_default_subject(): void
@@ -126,7 +126,7 @@ class AlertDeliveryTest extends TestCase
         ])->assertOk();
 
         $email = Mail::mailer('array')->getSymfonyTransport()->messages()->sole()->getOriginalMessage();
-        $this->assertSame('Alerta de farmacovigilancia', $email->getSubject());
+        $this->assertSame('Medication safety alert', $email->getSubject());
         $this->assertStringContainsString($body, $email->getTextBody());
         $this->assertMatchesRegularExpression(
             '/Consulte &lt;indicaciones&gt; &amp; horarios\.<br\s*\/?>\s*Llame a la farmacia\./',
@@ -134,11 +134,11 @@ class AlertDeliveryTest extends TestCase
         );
         $this->assertStringNotContainsString('<indicaciones>', $email->getHtmlBody());
         foreach ([$email->getTextBody(), $email->getHtmlBody()] as $version) {
-            $this->assertStringContainsString('La farmacia ha emitido una alerta sobre el lote', $version);
+            $this->assertStringContainsString('Your pharmacy has issued a safety alert for lot', $version);
             $this->assertStringContainsString(self::LOT, $version);
             $this->assertStringContainsString('Producto Alfa', $version);
             $this->assertStringContainsString('Producto Beta', $version);
-            $this->assertStringContainsString('Comuníquese con la farmacia', $version);
+            $this->assertStringContainsString('Contact the pharmacy', $version);
         }
     }
 

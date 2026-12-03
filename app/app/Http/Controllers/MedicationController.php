@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Helpers\ApiResponse;
+use App\Http\Requests\CatalogIndexRequest;
 use App\Http\Requests\MedicationRequest;
 use App\Http\Requests\PatchMedicationRequest;
 use App\Http\Requests\ResourceIdRequest;
@@ -13,12 +14,14 @@ use Throwable;
 
 class MedicationController extends Controller
 {
-    public function index(MedicationService $medicationService): JsonResponse
+    public function index(CatalogIndexRequest $request, MedicationService $medicationService): JsonResponse
     {
         try {
-            $medications = $medicationService->all();
+            $medications = $request->validated() === []
+                ? $medicationService->all()
+                : $medicationService->paginate($request->integer('page', 1), $request->integer('per_page', 15));
 
-            return ApiResponse::success($medications, 'Medicamentos consultados');
+            return ApiResponse::success($medications, 'Medications retrieved');
         } catch (Throwable $exception) {
             return $this->crudError($exception);
         }
@@ -29,7 +32,7 @@ class MedicationController extends Controller
         try {
             $medication = $medicationService->create($request->validated());
 
-            return ApiResponse::success($medication, 'Medicamento creado', 201);
+            return ApiResponse::success($medication, 'Medication created', 201);
         } catch (Throwable $exception) {
             return $this->crudError($exception);
         }
@@ -40,7 +43,7 @@ class MedicationController extends Controller
         try {
             $medication = $medicationService->findOrFail((int) $request->validated('id'));
 
-            return ApiResponse::success($medication, 'Medicamento consultado');
+            return ApiResponse::success($medication, 'Medication retrieved');
         } catch (Throwable $exception) {
             return $this->crudError($exception);
         }
@@ -61,7 +64,7 @@ class MedicationController extends Controller
         try {
             $medication = $medicationService->update($id, $data);
 
-            return ApiResponse::success($medication, 'Medicamento actualizado');
+            return ApiResponse::success($medication, 'Medication updated');
         } catch (Throwable $exception) {
             return $this->crudError($exception);
         }
@@ -72,7 +75,7 @@ class MedicationController extends Controller
         try {
             $medicationService->delete((int) $request->validated('id'));
 
-            return ApiResponse::success(null, 'Medicamento eliminado');
+            return ApiResponse::success(null, 'Medication deleted');
         } catch (Throwable $exception) {
             return $this->crudError($exception);
         }
@@ -83,7 +86,7 @@ class MedicationController extends Controller
         try {
             $medications = $medicationService->searchByLot($request->validated());
 
-            return ApiResponse::success($medications, 'Búsqueda de medicamentos completada');
+            return ApiResponse::success($medications, 'Medication search completed');
         } catch (Throwable $exception) {
             return $this->crudError($exception);
         }

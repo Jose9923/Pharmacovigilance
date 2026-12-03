@@ -70,7 +70,7 @@ class OrderItemService
     private function ensurePurchaseCanBeRemoved(OrderItem $item): void
     {
         if ($this->items->hasAlert($item) && ! $this->items->hasAnotherMatchingItem($item)) {
-            throw new ConflictHttpException('El medicamento debe conservarse en el pedido porque tiene alertas enviadas.');
+            throw new ConflictHttpException('This medication must stay on the order because alerts have already been sent for it.');
         }
     }
 }

@@ -12,7 +12,7 @@ class RequireAdmin
     public function handle(Request $request, Closure $next): Response
     {
         if ($request->user()->role !== 'administrador') {
-            return ApiResponse::error('Solo el administrador puede gestionar los permisos de los roles', 403);
+            return ApiResponse::error('Only administrators can manage role permissions', 403);
         }
 
         return $next($request);

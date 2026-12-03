@@ -2,14 +2,14 @@
 
 namespace App\Exceptions;
 
-use Throwable;
 use App\Helpers\ApiResponse;
-use Illuminate\Http\Request;
 use Illuminate\Auth\AuthenticationException;
-use Illuminate\Validation\ValidationException;
-use Illuminate\Http\Exceptions\HttpResponseException;
 use Illuminate\Foundation\Exceptions\Handler as ExceptionHandler;
+use Illuminate\Http\Exceptions\HttpResponseException;
+use Illuminate\Http\Request;
+use Illuminate\Validation\ValidationException;
 use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
+use Throwable;
 
 class Handler extends ExceptionHandler
 {
@@ -23,7 +23,7 @@ class Handler extends ExceptionHandler
     {
         $this->renderable(function (Throwable $e, Request $request) {
 
-            if (!$request->is('api', 'api/*') && !$request->expectsJson()) {
+            if (! $request->is('api', 'api/*') && ! $request->expectsJson()) {
                 return null;
             }
 
@@ -33,7 +33,7 @@ class Handler extends ExceptionHandler
 
             if ($e instanceof ValidationException) {
                 return ApiResponse::error(
-                    'Error de validación',
+                    'Validation failed',
                     $e->status,
                     $e->errors()
                 );
@@ -41,7 +41,7 @@ class Handler extends ExceptionHandler
 
             if ($e instanceof AuthenticationException) {
                 return ApiResponse::error(
-                    'Usuario no autenticado',
+                    'Authentication required',
                     401
                 );
             }
@@ -51,24 +51,24 @@ class Handler extends ExceptionHandler
                 $code = $e->getStatusCode();
 
                 $messages = [
-                    400 => 'Solicitud incorrecta',
-                    403 => 'Acceso denegado',
-                    404 => 'Recurso no encontrado',
-                    405 => 'Método HTTP no permitido',
-                    419 => 'Sesión expirada',
-                    429 => 'Demasiadas solicitudes',
-                    500 => 'Error interno del servidor',
-                    503 => 'Servicio no disponible',
+                    400 => 'Bad request',
+                    403 => 'Access denied',
+                    404 => 'Resource not found',
+                    405 => 'HTTP method not allowed',
+                    419 => 'Session expired',
+                    429 => 'Too many requests',
+                    500 => 'Internal server error',
+                    503 => 'Service unavailable',
                 ];
 
                 return ApiResponse::error(
-                    $messages[$code] ?? 'Error HTTP',
+                    $messages[$code] ?? 'HTTP error',
                     $code
                 )->withHeaders($e->getHeaders());
             }
 
             return ApiResponse::error(
-                'Error interno del servidor',
+                'Internal server error',
                 500,
                 config('app.debug') ? [
                     'exception' => get_class($e),

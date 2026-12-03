@@ -2,18 +2,30 @@
 
 namespace Tests\Feature;
 
-// use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
 class ExampleTest extends TestCase
 {
-    /**
-     * A basic test example.
-     */
-    public function test_the_application_returns_a_successful_response(): void
+    public function test_the_pharmacovigilance_pages_load_the_vue_application(): void
     {
-        $response = $this->get('/');
+        $this->withoutVite();
 
-        $response->assertStatus(200);
+        $paths = [
+            '/',
+            '/pharmacovigilance/login',
+            '/pharmacovigilance/orders',
+            '/pharmacovigilance/customers',
+            '/pharmacovigilance/medications',
+            '/pharmacovigilance/manage-orders',
+            '/pharmacovigilance/users',
+        ];
+
+        foreach ($paths as $path) {
+            $this->get($path)
+                ->assertOk()
+                ->assertViewIs('pharmacovigilance')
+                ->assertSee('<html lang="en">', false)
+                ->assertSee('id="pharmacovigilance"', false);
+        }
     }
 }

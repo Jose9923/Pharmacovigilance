@@ -26,14 +26,14 @@ return Application::configure(basePath: dirname(__DIR__))
     ->withExceptions(function (Exceptions $exceptions): void {
         $exceptions->render(function (AuthenticationException $exception, Request $request) {
             if ($request->is('api/*')) {
-                return ApiResponse::error('Usuario no autenticado', 401)
+                return ApiResponse::error('Authentication required', 401)
                     ->header('WWW-Authenticate', 'Bearer');
             }
         });
 
         $exceptions->render(function (ValidationException $exception, Request $request) {
             if ($request->is('api/*')) {
-                return ApiResponse::error('Error de validación', 422, $exception->errors());
+                return ApiResponse::error('Validation failed', 422, $exception->errors());
             }
         });
 

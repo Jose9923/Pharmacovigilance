@@ -15,7 +15,7 @@ class OrderListingTest extends TestCase
 {
     use RefreshDatabase;
 
-    private const COLUMNS = ['Pedido', 'Fecha de compra', 'Cliente', 'Correo', 'Teléfono'];
+    private const COLUMNS = ['Order', 'Purchase date', 'Customer', 'Email', 'Phone'];
 
     private User $reader;
 

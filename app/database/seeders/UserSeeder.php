@@ -7,22 +7,16 @@ use Illuminate\Database\Seeder;
 
 class UserSeeder extends Seeder
 {
-    public const USERNAME = 'demo.farmacia';
+    public const USERNAME = 'consulta';
 
-    public const OPERATOR_USERNAME = 'demo.operador';
+    public const OPERATOR_USERNAME = 'operador';
 
     public function run(): void
     {
-        $users = [
-            self::USERNAME => 'consulta',
-            self::OPERATOR_USERNAME => 'operador',
-            'demo.admin' => 'administrador',
-        ];
-
-        foreach ($users as $username => $role) {
+        foreach ([self::USERNAME, self::OPERATOR_USERNAME, 'administrador'] as $username) {
             User::firstOrCreate(
                 ['username' => $username],
-                ['role' => $role, 'password' => 'password'],
+                ['role' => $username, 'password' => 'password'],
             );
         }
     }

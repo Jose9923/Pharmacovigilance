@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Models\Customer;
 use App\Repositories\CustomerRepository;
 use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Pagination\LengthAwarePaginator;
 
 class CustomerService
 {
@@ -13,6 +14,11 @@ class CustomerService
     public function all(): Collection
     {
         return $this->customers->all();
+    }
+
+    public function paginate(int $page, int $perPage): LengthAwarePaginator
+    {
+        return $this->customers->paginate($page, $perPage);
     }
 
     public function findOrFail(int $id): Customer

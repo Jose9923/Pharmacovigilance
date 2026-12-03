@@ -1,6 +1,6 @@
 # Sistema de alertas de farmacovigilancia
 
-API de Laravel para identificar a quienes compraron un lote de medicamentos, consultar sus pedidos y enviarles una alerta. La demostración recorre el lote `951357` desde el inicio de sesión hasta la verificación del correo en Mailtrap.
+Módulo de Laravel, Blade y Vue 3 para identificar a quienes compraron un lote de medicamentos, consultar sus pedidos y enviarles una alerta. La demostración recorre el lote `951357` desde el inicio de sesión hasta la verificación del correo en Mailtrap.
 
 ## Levantar el proyecto
 
@@ -10,6 +10,8 @@ En un clon nuevo, abre una terminal Bash o WSL en la carpeta `app/` y ejecuta es
 cp .env.example .env
 docker compose build app
 docker compose run --rm --no-deps app composer install
+docker compose run --rm --no-deps node npm ci
+docker compose run --rm --no-deps node npm run build
 docker compose up -d
 docker compose exec app php artisan key:generate
 docker compose exec app php artisan jwt:secret --always-no --quiet
@@ -22,13 +24,23 @@ Para ver los correos, abre tu sandbox de Mailtrap y copia sus credenciales SMTP 
 
 ## Demostración del lote 951357
 
-Ejecuta los bloques en la misma terminal Bash con `curl` y `jq`. El seeder crea tres cuentas locales con la contraseña de prueba `password`. Usa `demo.operador` para buscar y enviar, `demo.farmacia` para probar el acceso de consulta y `demo.admin` para administrar usuarios y permisos.
+Para probarlo en el navegador, abre [Pharmacovigilance](http://localhost:8083/pharmacovigilance/login). Entra con el usuario `operador` y la contraseña de demostración `password`. La pantalla carga los últimos 30 días del lote `951357`. Desde la tabla puedes ver el pedido o el comprador, exportar los resultados y confirmar el envío de una alerta.
+
+El menú incluye las bandejas **Customers**, **Medications**, **Orders** y **Users**. Cada bandeja tiene un formulario de creación y acciones para ver, editar y eliminar registros según los permisos de la cuenta. En **Orders**, guarda primero el cliente y la fecha de compra. Desde el detalle puedes agregar o quitar medicamentos.
+
+Las tres cuentas de demostración usan la contraseña inicial `password`. Con los permisos iniciales, `consulta` puede ver clientes, medicamentos y órdenes. El `operador` también puede crearlos, editarlos y enviar alertas. El `administrador` tiene además acceso a **Users** y a las acciones de eliminación.
+
+La [plantilla Blade](resources/views/layouts/pharmacovigilance.blade.php) carga los recursos de Vite. Las vistas autenticadas se muestran dentro de [AppLayout.vue](resources/js/layouts/AppLayout.vue), que reúne la barra superior, el menú lateral y el pie de página. El menú lateral muestra las secciones permitidas para la cuenta y se despliega con un botón en móvil.
+
+Los [componentes Vue](resources/js/components) comparten los [estilos del módulo](resources/css/app.css). Cada botón usa `BaseButton`. La acción determina su icono y su color, y el título sirve de nombre accesible. Por ejemplo, `<BaseButton action="edit" title="Edit customer" />` muestra el lápiz azul de edición. Las confirmaciones y los detalles usan `BaseDialog`.
+
+Para probar la API desde la terminal, ejecuta los siguientes bloques en la misma sesión Bash con `curl` y `jq`.
 
 **1. Iniciar sesión.** Guarda el JWT devuelto en `data.access_token` y úsalo como Bearer en las peticiones siguientes. Para renovarlo, llama a `POST /api/refresh` con ese Bearer y sustituye el token por el nuevo.
 
 ```bash
 api=http://localhost:8083/api
-token=$(curl -fsS "$api/login" --json '{"username":"demo.operador","password":"password"}' | jq -er '.data.access_token')
+token=$(curl -fsS "$api/login" --json '{"username":"operador","password":"password"}' | jq -er '.data.access_token')
 auth=(-H "Authorization: Bearer $token" -H 'Accept: application/json')
 ```
 
@@ -56,13 +68,15 @@ La búsqueda devuelve «Preparado de ejemplo A». Cada pedido muestra la fecha y
 
 `GET /api/orders` devuelve la lista de la página en `data`. En la raíz de la respuesta, `pagination` contiene `current_page`, `last_page`, `per_page` y `total`. Los valores predeterminados son `page=1` y `per_page=15`, con un máximo de 100 pedidos por página.
 
-Para descargar todos los pedidos que coinciden con los filtros, usa el mismo JWT en `GET /api/orders/export`. El CSV está en UTF-8 y contiene las columnas `Pedido`, `Fecha de compra`, `Cliente`, `Correo` y `Teléfono`. La exportación incluye todas las coincidencias incluso si la URL lleva `page` y `per_page`.
+Las bandejas de clientes, medicamentos y usuarios también muestran 15 registros por página. Sus endpoints aceptan `page` y `per_page` (hasta 100) y devuelven los mismos metadatos. Por ejemplo, `GET /api/customers?page=2` devuelve la segunda página. Las consultas sin esos parámetros devuelven el listado completo para los selectores de los formularios.
+
+Para descargar todos los pedidos que coinciden con los filtros, usa el mismo JWT en `GET /api/orders/export`. El CSV está en UTF-8 y contiene las columnas `Order`, `Purchase date`, `Customer`, `Email` y `Phone`. La exportación incluye todas las coincidencias incluso si la URL lleva `page` y `per_page`.
 
 Los datos de contacto que una hoja de cálculo podría interpretar como fórmula, como un teléfono con `+`, llevan un apóstrofo inicial en el CSV para que se lean como texto.
 
 ```bash
 curl -fsS -H "Authorization: Bearer $token" -H 'Accept: text/csv' \
-  "$api/orders/export?$filters&page=1&per_page=1" -o "pedidos-$lot.csv"
+  "$api/orders/export?$filters&page=1&per_page=1" -o "orders-$lot.csv"
 ```
 
 **3. Enviar la alerta y verificarla.** El ejemplo toma únicamente los IDs de la página guardada en `orders`. Con el seeder recién cargado y el intervalo de 60 días, esa página normalmente contiene dos pedidos. Para avisar solo al comprador del pedido abierto, cambia la expresión de `ids` por `[.data[0].id]`. El envío valida el lote y las mismas fechas de la consulta antes de contactar al proveedor.

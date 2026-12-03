@@ -26,9 +26,9 @@ class ResourceIdRequest extends FormRequest
     public function messages(): array
     {
         return [
-            'id.required' => 'La ruta debe incluir el identificador del recurso.',
-            'id.integer' => 'El identificador debe ser un número entero.',
-            'id.min' => 'El identificador debe ser mayor que cero.',
+            'id.required' => 'The route must include the resource ID.',
+            'id.integer' => 'The resource ID must be an integer.',
+            'id.min' => 'The resource ID must be greater than zero.',
         ];
     }
 }

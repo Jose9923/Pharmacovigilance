@@ -4,9 +4,9 @@ namespace Tests\Feature;
 
 use Tests\TestCase;
 
-class ExampleTest extends TestCase
+class PageRoutesTest extends TestCase
 {
-    public function test_the_pharmacovigilance_pages_load_the_vue_application(): void
+    public function test_pages_load_the_vue_application(): void
     {
         $this->withoutVite();
 
@@ -21,8 +21,9 @@ class ExampleTest extends TestCase
         ];
 
         foreach ($paths as $path) {
-            $this->get($path)
-                ->assertOk()
+            $page = $this->get($path);
+
+            $page->assertOk()
                 ->assertViewIs('pharmacovigilance')
                 ->assertSee('<html lang="en">', false)
                 ->assertSee('id="pharmacovigilance"', false);

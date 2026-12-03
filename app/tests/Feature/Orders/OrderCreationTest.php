@@ -1,6 +1,6 @@
 <?php
 
-namespace Tests\Feature;
+namespace Tests\Feature\Orders;
 
 use App\Models\Customer;
 use App\Models\Medication;
@@ -32,8 +32,14 @@ class OrderCreationTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
-        $operator = User::create(['username' => 'operator', 'password' => 'test-password', 'role' => 'operador']);
+
+        $operator = User::create([
+            'username' => 'operator',
+            'password' => 'test-password',
+            'role' => 'operador',
+        ]);
         $this->actingAs($operator, 'api');
+
         $customer = Customer::create(['name' => 'Alex Rivera', 'email' => 'alex@example.test']);
         $this->orderData = ['customer_id' => $customer->id, 'purchase_date' => '2024-04-01 10:00:00'];
         $this->aspirin = Medication::create(['name' => 'Aspirin', 'lot_number' => 'ASP-104']);
@@ -43,6 +49,7 @@ class OrderCreationTest extends TestCase
     public function test_repeated_medications_get_separate_lines(): void
     {
         $medicationIds = [$this->aspirin->id, $this->ibuprofen->id, $this->aspirin->id];
+
         $orderId = $this->postJson('/api/orders', [...$this->orderData, 'medication_ids' => $medicationIds])
             ->assertCreated()
             ->json('data.id');
@@ -53,6 +60,7 @@ class OrderCreationTest extends TestCase
         $detail = $this->getJson("/api/orders/$orderId")
             ->assertOk()
             ->assertJsonCount(3, 'data.medications');
+
         foreach ($lines as $index => $line) {
             $detail->assertJsonPath("data.medications.$index.id", $line->medication_id);
             $detail->assertJsonPath("data.medications.$index.pivot.id", $line->id);
@@ -61,10 +69,11 @@ class OrderCreationTest extends TestCase
 
     public function test_either_lot_finds_the_order_once(): void
     {
-        $orderId = $this->postJson('/api/orders', [
+        $response = $this->postJson('/api/orders', [
             ...$this->orderData,
             'medication_ids' => [$this->aspirin->id, $this->ibuprofen->id, $this->aspirin->id],
-        ])->assertCreated()->json('data.id');
+        ])->assertCreated();
+        $orderId = $response->json('data.id');
 
         foreach (['ASP-104', 'IBU-205'] as $lot) {
             $this->getJson("/api/orders?lot=$lot&start_date=2024-04-01&end_date=2024-04-01")
@@ -109,11 +118,13 @@ class OrderCreationTest extends TestCase
             ...$this->orderData,
             'medication_ids' => [$this->aspirin->id, $this->ibuprofen->id],
         ])->assertConflict();
+
         $this->assertDatabaseCount('orders', 0);
         $this->assertDatabaseCount('order_items', 0);
 
         $this->postJson('/api/orders', [...$this->orderData, 'medication_ids' => [$this->aspirin->id]])
             ->assertCreated();
+
         $this->assertDatabaseCount('orders', 1);
         $this->assertDatabaseCount('order_items', 1);
     }
@@ -123,6 +134,7 @@ class OrderCreationTest extends TestCase
         $this->postJson('/api/orders', [...$this->orderData, ...$input])
             ->assertUnprocessable()
             ->assertJsonValidationErrors($field);
+
         $this->assertDatabaseCount('orders', 0);
         $this->assertDatabaseCount('order_items', 0);
     }

@@ -1,6 +1,6 @@
 <?php
 
-namespace Tests\Feature;
+namespace Tests\Feature\Orders;
 
 use App\Models\Customer;
 use App\Models\Medication;
@@ -17,6 +17,8 @@ class OrderListingTest extends TestCase
     use RefreshDatabase;
 
     private const COLUMNS = ['Purchase date', 'Customer', 'Email', 'Phone'];
+
+    private const LOT_FILTER = 'lot=LOT-A&start_date=2024-02-28&end_date=2024-02-29';
 
     private User $reader;
 
@@ -38,64 +40,91 @@ class OrderListingTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
-        $this->reader = User::query()->create(['username' => 'operadora', 'password' => 'clave-de-prueba', 'role' => 'operador']);
+
+        $this->reader = User::query()->create([
+            'username' => 'operadora',
+            'password' => 'clave-de-prueba',
+            'role' => 'operador',
+        ]);
         $this->customer = Customer::query()->create([
-            'name' => 'María, "Luz"', 'email' => 'maria@example.test', 'phone' => '5551234',
+            'name' => 'María, "Luz"',
+            'email' => 'maria@example.test',
+            'phone' => '5551234',
         ]);
     }
 
     public function test_default_page_size_order_and_totals_are_stable_across_pages(): void
     {
         $this->actingAs($this->reader, 'api');
-        $tied = [];
+        $sameDayIds = [];
         for ($i = 0; $i < 16; $i++) {
-            $tied[] = $this->order('2024-04-02')->id;
+            $sameDayIds[] = $this->order('2024-04-02')->id;
         }
         $oldest = $this->order('2024-04-01');
-        $expected = [...array_reverse($tied), $oldest->id];
+        $expectedIds = [...array_reverse($sameDayIds), $oldest->id];
 
-        $first = $this->getJson('/api/orders')->assertOk()->assertJsonPath('success', true);
-        $this->assertSame(array_slice($expected, 0, 15), array_column($first->json('data'), 'id'));
-        $first->assertJsonPath('pagination.current_page', 1)->assertJsonPath('pagination.last_page', 2)
-            ->assertJsonPath('pagination.per_page', 15)->assertJsonPath('pagination.total', 17);
+        $first = $this->getJson('/api/orders')
+            ->assertOk()
+            ->assertJsonPath('success', true)
+            ->assertJsonPath('pagination.current_page', 1)
+            ->assertJsonPath('pagination.last_page', 2)
+            ->assertJsonPath('pagination.per_page', 15)
+            ->assertJsonPath('pagination.total', 17);
+        $this->assertSame(array_slice($expectedIds, 0, 15), array_column($first->json('data'), 'id'));
 
-        $second = $this->getJson('/api/orders?page=2')->assertOk()->assertJsonPath('pagination.current_page', 2);
-        $this->assertSame(array_slice($expected, 15), array_column($second->json('data'), 'id'));
-        $this->getJson('/api/orders?page=3')->assertOk()->assertJsonPath('data', [])
-            ->assertJsonPath('pagination.current_page', 3)->assertJsonPath('pagination.total', 17);
-        $this->getJson('/api/orders?page='.PHP_INT_MAX)->assertOk()->assertJsonPath('data', [])
+        $second = $this->getJson('/api/orders?page=2')
+            ->assertOk()
+            ->assertJsonPath('pagination.current_page', 2);
+        $this->assertSame(array_slice($expectedIds, 15), array_column($second->json('data'), 'id'));
+
+        $this->getJson('/api/orders?page=3')
+            ->assertOk()
+            ->assertJsonPath('data', [])
+            ->assertJsonPath('pagination.current_page', 3)
+            ->assertJsonPath('pagination.total', 17);
+
+        $this->getJson('/api/orders?page='.PHP_INT_MAX)
+            ->assertOk()
+            ->assertJsonPath('data', [])
             ->assertJsonPath('pagination.current_page', PHP_INT_MAX);
-        $this->getJson('/api/orders?per_page=100')->assertOk()->assertJsonCount(17, 'data')
-            ->assertJsonPath('pagination.per_page', 100)->assertJsonPath('pagination.last_page', 1);
+
+        $this->getJson('/api/orders?per_page=100')
+            ->assertOk()
+            ->assertJsonCount(17, 'data')
+            ->assertJsonPath('pagination.per_page', 100)
+            ->assertJsonPath('pagination.last_page', 1);
     }
 
-    public function test_csv_exports_every_matching_order_once_in_the_same_order_as_the_list(): void
+    public function test_lot_search_lists_each_matching_order_once(): void
     {
         $this->actingAs($this->reader, 'api');
-        $medication = Medication::query()->create(['name' => 'Alfa', 'lot_number' => 'LOT-A']);
-        $secondInLot = Medication::query()->create(['name' => 'Beta', 'lot_number' => 'LOT-A']);
-        $otherLot = Medication::query()->create(['name' => 'Gamma', 'lot_number' => 'LOT-B']);
-        $this->order('2024-02-27 23:59:59', $medication);
-        $first = $this->order('2024-02-28 00:00:00', $medication);
-        $second = $this->order('2024-02-29 23:59:59', $medication);
-        $otherCustomer = Customer::create(['name' => 'Luis', 'email' => 'luis@example.test']);
-        $third = $otherCustomer->orders()->create(['purchase_date' => '2024-02-29 23:59:59']);
-        $third->items()->createMany([['medication_id' => $medication->id], ['medication_id' => $secondInLot->id]]);
-        $this->order('2024-03-01 00:00:00', $medication);
-        $this->order('2024-02-29 12:00:00', $otherLot);
-        $filter = 'lot=LOT-A&start_date=2024-02-28&end_date=2024-02-29';
+        $expectedIds = $this->createOrdersForLotSearch();
 
-        $list = $this->getJson('/api/orders?'.$filter)->assertOk()->assertJsonPath('pagination.total', 3);
-        $expected = [$third->id, $second->id, $first->id];
-        $this->assertSame($expected, array_column($list->json('data'), 'id'));
-        $this->getJson('/api/orders?'.$filter.'&per_page=1&page=2')->assertOk()
-            ->assertJsonCount(1, 'data')->assertJsonPath('data.0.id', $second->id)
-            ->assertJsonPath('pagination.last_page', 3)->assertJsonPath('pagination.total', 3);
+        $list = $this->getJson('/api/orders?'.self::LOT_FILTER)
+            ->assertOk()
+            ->assertJsonPath('pagination.total', 3);
 
-        $rows = $this->csvRows($this->get('/api/orders/export?'.$filter.'&per_page=1&page=2'));
+        $this->assertSame($expectedIds, array_column($list->json('data'), 'id'));
+
+        $this->getJson('/api/orders?'.self::LOT_FILTER.'&per_page=1&page=2')
+            ->assertOk()
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.id', $expectedIds[1])
+            ->assertJsonPath('pagination.last_page', 3)
+            ->assertJsonPath('pagination.total', 3);
+    }
+
+    public function test_csv_exports_all_matches_even_when_the_list_is_paged(): void
+    {
+        $this->actingAs($this->reader, 'api');
+        $this->createOrdersForLotSearch();
+
+        $download = $this->get('/api/orders/export?'.self::LOT_FILTER.'&per_page=1&page=2');
+        $rows = $this->csvRows($download);
+
         $this->assertSame([
             self::COLUMNS,
-            ['2024-02-29 23:59:59', $otherCustomer->name, $otherCustomer->email, ''],
+            ['2024-02-29 23:59:59', 'Luis', 'luis@example.test', ''],
             ['2024-02-29 23:59:59', $this->customer->name, $this->customer->email, $this->customer->phone],
             ['2024-02-28 00:00:00', $this->customer->name, $this->customer->email, $this->customer->phone],
         ], $rows);
@@ -105,15 +134,23 @@ class OrderListingTest extends TestCase
     {
         $this->actingAs($this->reader, 'api');
         $this->order(date('Y-m-d'));
-        $this->getJson('/api/orders?lot=ausente')->assertOk()->assertJsonPath('data', [])
+
+        $this->getJson('/api/orders?lot=ausente')
+            ->assertOk()
+            ->assertJsonPath('data', [])
             ->assertJsonPath('pagination.total', 0);
-        $this->assertSame([self::COLUMNS], $this->csvRows($this->get('/api/orders/export?lot=ausente')));
+
+        $download = $this->get('/api/orders/export?lot=ausente');
+        $this->assertSame([self::COLUMNS], $this->csvRows($download));
     }
 
     public function test_customer_medication_count_includes_each_order_line_across_pages(): void
     {
         $account = User::create([
-            'username' => 'customer', 'password' => 'test-password', 'role' => 'cliente', 'customer_id' => $this->customer->id,
+            'username' => 'customer',
+            'password' => 'test-password',
+            'role' => 'cliente',
+            'customer_id' => $this->customer->id,
         ]);
         $this->actingAs($account, 'api');
         $medication = Medication::create(['name' => 'Medication', 'lot_number' => 'LOT']);
@@ -122,18 +159,29 @@ class OrderListingTest extends TestCase
         $multiple = $this->order('2024-04-01', $medication);
         $multiple->items()->create(['medication_id' => $medication->id]);
 
-        $this->getJson('/api/orders?per_page=2')->assertOk()
-            ->assertJsonPath('pagination.total', 3)->assertJsonPath('pagination.last_page', 2)
-            ->assertJsonPath('data.0.id', $empty->id)->assertJsonPath('data.0.medications_count', 0)
-            ->assertJsonPath('data.1.id', $single->id)->assertJsonPath('data.1.medications_count', 1);
-        $this->getJson('/api/orders?per_page=2&page=2')->assertOk()->assertJsonCount(1, 'data')
-            ->assertJsonPath('data.0.id', $multiple->id)->assertJsonPath('data.0.medications_count', 2);
+        $this->getJson('/api/orders?per_page=2')
+            ->assertOk()
+            ->assertJsonPath('pagination.total', 3)
+            ->assertJsonPath('pagination.last_page', 2)
+            ->assertJsonPath('data.0.id', $empty->id)
+            ->assertJsonPath('data.0.medications_count', 0)
+            ->assertJsonPath('data.1.id', $single->id)
+            ->assertJsonPath('data.1.medications_count', 1);
+
+        $this->getJson('/api/orders?per_page=2&page=2')
+            ->assertOk()
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.id', $multiple->id)
+            ->assertJsonPath('data.0.medications_count', 2);
     }
 
     public function test_customer_lists_exports_and_opens_only_orders_for_the_linked_customer(): void
     {
         $account = User::create([
-            'username' => 'customer', 'password' => 'test-password', 'role' => 'cliente', 'customer_id' => $this->customer->id,
+            'username' => 'customer',
+            'password' => 'test-password',
+            'role' => 'cliente',
+            'customer_id' => $this->customer->id,
         ]);
         $account->assignedRole->permissions()->sync(Permission::query()->pluck('id'));
         $this->actingAs($account, 'api');
@@ -145,22 +193,42 @@ class OrderListingTest extends TestCase
         $foreign = $other->orders()->create(['purchase_date' => '2024-04-02']);
         $foreign->items()->create(['medication_id' => $lot->id]);
 
-        $this->getJson('/api/orders?per_page=1')->assertOk()->assertJsonPath('pagination.total', 2)
-            ->assertJsonPath('pagination.last_page', 2)->assertJsonCount(1, 'data')->assertJsonPath('data.0.id', $second->id)
-            ->assertJsonPath('data.0.medications_count', 1);
-        $this->getJson('/api/orders?per_page=1&page=2')->assertOk()->assertJsonPath('data.0.id', $first->id);
         $query = '?'.http_build_query([
-            'lot' => 'SHARED', 'start_date' => '2024-04-01', 'end_date' => '2024-04-03', 'customer_id' => $other->id,
+            'lot' => 'SHARED',
+            'start_date' => '2024-04-01',
+            'end_date' => '2024-04-03',
+            'customer_id' => $other->id,
         ]);
-        $list = $this->getJson('/api/orders'.$query)->assertOk()->assertJsonPath('pagination.total', 2);
+
+        $this->getJson('/api/orders?per_page=1')
+            ->assertOk()
+            ->assertJsonPath('pagination.total', 2)
+            ->assertJsonPath('pagination.last_page', 2)
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.id', $second->id)
+            ->assertJsonPath('data.0.medications_count', 1);
+
+        $this->getJson('/api/orders?per_page=1&page=2')
+            ->assertOk()
+            ->assertJsonPath('data.0.id', $first->id);
+
+        $list = $this->getJson('/api/orders'.$query)
+            ->assertOk()
+            ->assertJsonPath('pagination.total', 2);
         $this->assertSame([$second->id, $first->id], array_column($list->json('data'), 'id'));
+
         $rows = $this->csvRows($this->get('/api/orders/export'.$query));
         $this->assertSame(self::COLUMNS, array_shift($rows));
         $this->assertSame(['2024-04-03 00:00:00', '2024-04-01 00:00:00'], array_column($rows, 0));
         $this->assertSame([$this->customer->email, $this->customer->email], array_column($rows, 2));
-        $this->getJson('/api/orders/'.$first->id)->assertOk()->assertJsonPath('data.customer.id', $this->customer->id)
+
+        $this->getJson('/api/orders/'.$first->id)
+            ->assertOk()
+            ->assertJsonPath('data.customer.id', $this->customer->id)
             ->assertJsonPath('data.medications.0.id', $lot->id);
-        $this->getJson('/api/orders/'.$foreign->id.'?customer_id='.$other->id)->assertNotFound();
+
+        $this->getJson('/api/orders/'.$foreign->id.'?customer_id='.$other->id)
+            ->assertNotFound();
     }
 
     public function test_an_unlinked_customer_receives_no_orders_or_csv_records(): void
@@ -169,9 +237,14 @@ class OrderListingTest extends TestCase
         $this->actingAs($account, 'api');
         $order = $this->order('2024-04-01');
 
-        $this->getJson('/api/orders?customer_id='.$this->customer->id)->assertOk()->assertJsonPath('data', [])
+        $this->getJson('/api/orders?customer_id='.$this->customer->id)
+            ->assertOk()
+            ->assertJsonPath('data', [])
             ->assertJsonPath('pagination.total', 0);
-        $this->assertSame([self::COLUMNS], $this->csvRows($this->get('/api/orders/export')));
+
+        $download = $this->get('/api/orders/export');
+        $this->assertSame([self::COLUMNS], $this->csvRows($download));
+
         $this->getJson('/api/orders/'.$order->id)->assertNotFound();
     }
 
@@ -194,7 +267,9 @@ class OrderListingTest extends TestCase
     {
         $this->actingAs($this->reader, 'api');
         foreach (['/api/orders', '/api/orders/export'] as $endpoint) {
-            $this->getJson($endpoint.'?'.$query)->assertUnprocessable()->assertJsonValidationErrors($field);
+            $this->getJson($endpoint.'?'.$query)
+                ->assertUnprocessable()
+                ->assertJsonValidationErrors($field);
         }
     }
 
@@ -214,10 +289,19 @@ class OrderListingTest extends TestCase
     public function test_export_format_is_validated_only_for_downloads(): void
     {
         $this->actingAs($this->reader, 'api');
-        $this->getJson('/api/orders/export?format=html')->assertUnprocessable()->assertJsonValidationErrors('format');
-        $this->getJson('/api/orders/export?format=pdf')->assertUnprocessable()->assertJsonValidationErrors('format');
-        $this->getJson('/api/orders?format=pdf')->assertOk()->assertJsonPath('data', []);
-        $this->assertSame([self::COLUMNS], $this->csvRows($this->get('/api/orders/export?format=csv')));
+
+        foreach (['html', 'pdf'] as $format) {
+            $this->getJson('/api/orders/export?format='.$format)
+                ->assertUnprocessable()
+                ->assertJsonValidationErrors('format');
+        }
+
+        $this->getJson('/api/orders?format=pdf')
+            ->assertOk()
+            ->assertJsonPath('data', []);
+
+        $download = $this->get('/api/orders/export?format=csv');
+        $this->assertSame([self::COLUMNS], $this->csvRows($download));
     }
 
     public function test_listing_and_downloads_require_authentication_and_read_permission(): void
@@ -226,8 +310,10 @@ class OrderListingTest extends TestCase
         foreach ($paths as $path) {
             $this->get($path)->assertUnauthorized();
         }
+
         $this->reader->assignedRole->permissions()->detach();
         $this->actingAs($this->reader, 'api');
+
         foreach ($paths as $path) {
             $this->get($path)->assertForbidden();
         }
@@ -243,16 +329,41 @@ class OrderListingTest extends TestCase
         return $order;
     }
 
+    private function createOrdersForLotSearch(): array
+    {
+        $aspirin = Medication::create(['name' => 'Aspirin', 'lot_number' => 'LOT-A']);
+        $ibuprofen = Medication::create(['name' => 'Ibuprofen', 'lot_number' => 'LOT-A']);
+        $otherLot = Medication::create(['name' => 'Paracetamol', 'lot_number' => 'LOT-B']);
+        $luis = Customer::create(['name' => 'Luis', 'email' => 'luis@example.test']);
+
+        $first = $this->order('2024-02-28 00:00:00', $aspirin);
+        $second = $this->order('2024-02-29 23:59:59', $aspirin);
+        $third = $luis->orders()->create(['purchase_date' => '2024-02-29 23:59:59']);
+        $third->items()->createMany([
+            ['medication_id' => $aspirin->id],
+            ['medication_id' => $ibuprofen->id],
+        ]);
+
+        $this->order('2024-02-27 23:59:59', $aspirin);
+        $this->order('2024-03-01 00:00:00', $aspirin);
+        $this->order('2024-02-29 12:00:00', $otherLot);
+
+        return [$third->id, $second->id, $first->id];
+    }
+
     private function csvRows(TestResponse $response): array
     {
-        $response->assertOk()->assertDownload('orders.csv');
+        $response->assertOk()
+            ->assertDownload('orders.csv');
         $this->assertStringStartsWith('text/csv', $response->headers->get('Content-Type'));
+
         $csv = $response->streamedContent();
         $this->assertStringStartsWith("\xEF\xBB\xBF", $csv);
 
         $stream = fopen('php://memory', 'w+');
         fwrite($stream, substr($csv, 3));
         rewind($stream);
+
         $rows = [];
         while (($row = fgetcsv($stream, separator: ',', escape: '')) !== false) {
             $rows[] = $row;

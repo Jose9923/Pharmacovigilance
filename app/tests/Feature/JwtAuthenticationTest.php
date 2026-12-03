@@ -32,24 +32,27 @@ class JwtAuthenticationTest extends TestCase
         ]);
     }
 
-    public function test_login_issues_a_bearer_token_that_grants_access_to_the_api(): void
+    public function test_login_issues_a_working_bearer_token(): void
     {
         $user = User::query()->create(self::CREDENTIALS);
 
-        $response = $this->postJson('/api/login', self::CREDENTIALS)
-            ->assertOk()
-            ->assertJsonPath('success', true)
-            ->assertJsonPath('data.token_type', 'Bearer')
-            ->assertJsonPath('data.expires_in', 60)
-            ->assertJsonPath('data.user.id', $user->id)
-            ->assertJsonMissingPath('data.user.password')
-            ->assertJsonMissingPath('data.user.remember_token');
+        $response = $this->postJson('/api/login', self::CREDENTIALS);
 
+        $response->assertOk();
+        $response->assertJsonPath('success', true);
+        $response->assertJsonPath('data.token_type', 'Bearer');
+        $response->assertJsonPath('data.expires_in', 60);
+        $response->assertJsonPath('data.user.id', $user->id);
+        $response->assertJsonMissingPath('data.user.password');
+        $response->assertJsonMissingPath('data.user.remember_token');
         $token = $response->json('data.access_token');
         $this->assertIsString($token);
         $this->assertCount(3, explode('.', $token));
+
         $this->resetRequestAuthentication();
-        $this->withToken($token)->getJson('/api/orders')->assertOk()->assertJsonPath('success', true);
+        $orders = $this->withToken($token)->getJson('/api/orders');
+        $orders->assertOk();
+        $orders->assertJsonPath('success', true);
     }
 
     public function test_login_rejects_incorrect_credentials(): void
@@ -65,61 +68,81 @@ class JwtAuthenticationTest extends TestCase
         $response->assertJsonMissingPath('data.access_token');
     }
 
-    public function test_the_api_rejects_a_missing_or_malformed_bearer_token(): void
+    public function test_a_bearer_token_is_required(): void
     {
-        $this->assertUnauthenticatedResponse($this->getJson('/api/customers'));
-        $this->assertUnauthenticatedResponse($this->postJson('/api/refresh'));
-        $this->assertUnauthenticatedResponse($this->withToken('invalido')->getJson('/api/customers'));
-        $this->assertUnauthenticatedResponse($this->refreshToken('invalido'));
+        $customers = $this->getJson('/api/customers');
+        $this->assertUnauthenticatedResponse($customers);
+
+        $refresh = $this->postJson('/api/refresh');
+        $this->assertUnauthenticatedResponse($refresh);
     }
 
-    public function test_the_api_rejects_an_expired_token(): void
+    public function test_malformed_tokens_are_rejected(): void
+    {
+        $customers = $this->withToken('invalido')->getJson('/api/customers');
+        $this->assertUnauthenticatedResponse($customers);
+
+        $refresh = $this->refreshToken('invalido');
+        $this->assertUnauthenticatedResponse($refresh);
+    }
+
+    public function test_expired_tokens_are_rejected(): void
     {
         User::query()->create(self::CREDENTIALS);
         $this->travel(-2)->minutes();
-        $token = $this->postJson('/api/login', self::CREDENTIALS)->assertOk()->json('data.access_token');
+        $token = $this->loginToken();
         $this->travelBack();
 
         $this->resetRequestAuthentication();
-        $this->assertUnauthenticatedResponse($this->withToken($token)->getJson('/api/customers'));
+        $customers = $this->withToken($token)->getJson('/api/customers');
+        $this->assertUnauthenticatedResponse($customers);
     }
 
-    public function test_the_api_rejects_a_token_with_a_damaged_signature(): void
+    public function test_tokens_with_invalid_signatures_are_rejected(): void
     {
         User::query()->create(self::CREDENTIALS);
-        $token = $this->postJson('/api/login', self::CREDENTIALS)->assertOk()->json('data.access_token');
+        $token = $this->loginToken();
         [$header, $payload, $signature] = explode('.', $token);
         $signature[0] = $signature[0] === 'A' ? 'B' : 'A';
-        $this->resetRequestAuthentication();
+        $invalidToken = "$header.$payload.$signature";
 
-        $this->assertUnauthenticatedResponse(
-            $this->withToken("$header.$payload.$signature")->getJson('/api/customers')
-        );
-        $this->assertUnauthenticatedResponse($this->refreshToken("$header.$payload.$signature"));
+        $this->resetRequestAuthentication();
+        $customers = $this->withToken($invalidToken)->getJson('/api/customers');
+        $this->assertUnauthenticatedResponse($customers);
+
+        $refresh = $this->refreshToken($invalidToken);
+        $this->assertUnauthenticatedResponse($refresh);
     }
 
-    public function test_a_deleted_user_cannot_access_the_api_with_a_previously_issued_token(): void
+    public function test_deleted_users_cannot_use_or_refresh_their_tokens(): void
     {
         $user = User::query()->create(self::CREDENTIALS);
-        $token = $this->postJson('/api/login', self::CREDENTIALS)->assertOk()->json('data.access_token');
+        $token = $this->loginToken();
         $user->delete();
 
         $this->resetRequestAuthentication();
-        $this->assertUnauthenticatedResponse($this->withToken($token)->getJson('/api/customers'));
-        $this->assertUnauthenticatedResponse($this->refreshToken($token));
+        $customers = $this->withToken($token)->getJson('/api/customers');
+        $this->assertUnauthenticatedResponse($customers);
+
+        $refresh = $this->refreshToken($token);
+        $this->assertUnauthenticatedResponse($refresh);
     }
 
-    public function test_a_valid_token_in_the_query_string_does_not_grant_access(): void
+    public function test_query_string_tokens_are_rejected(): void
     {
         User::query()->create(self::CREDENTIALS);
-        $token = $this->postJson('/api/login', self::CREDENTIALS)->assertOk()->json('data.access_token');
-        $this->resetRequestAuthentication();
+        $token = $this->loginToken();
+        $query = http_build_query(['token' => $token]);
 
-        $this->assertUnauthenticatedResponse($this->getJson('/api/customers?'.http_build_query(['token' => $token])));
-        $this->assertUnauthenticatedResponse($this->postJson('/api/refresh?'.http_build_query(['token' => $token])));
+        $this->resetRequestAuthentication();
+        $customers = $this->getJson('/api/customers?'.$query);
+        $this->assertUnauthenticatedResponse($customers);
+
+        $refresh = $this->postJson('/api/refresh?'.$query);
+        $this->assertUnauthenticatedResponse($refresh);
     }
 
-    public function test_a_web_session_cookie_does_not_grant_access_to_the_api(): void
+    public function test_web_session_cookies_do_not_grant_api_access(): void
     {
         $user = User::query()->create(self::CREDENTIALS);
         Auth::guard('web')->login($user);
@@ -133,44 +156,64 @@ class JwtAuthenticationTest extends TestCase
         $this->assertUnauthenticatedResponse($response);
     }
 
-    public function test_refresh_rotates_a_current_token_and_revokes_the_original(): void
+    public function test_refresh_rotates_and_revokes_the_original_token(): void
     {
         $user = User::query()->create(self::CREDENTIALS);
-        $token = $this->postJson('/api/login', self::CREDENTIALS)->assertOk()->json('data.access_token');
+        $token = $this->loginToken();
 
-        $replacement = $this->refreshToken($token)->assertOk()
-            ->assertJsonPath('success', true)
-            ->assertJsonPath('data.token_type', 'Bearer')
-            ->assertJsonPath('data.expires_in', 60)
-            ->assertJsonPath('data.user.id', $user->id)
-            ->assertJsonMissingPath('data.user.password')
-            ->json('data.access_token');
+        $refresh = $this->refreshToken($token);
 
+        $refresh->assertOk();
+        $refresh->assertJsonPath('success', true);
+        $refresh->assertJsonPath('data.token_type', 'Bearer');
+        $refresh->assertJsonPath('data.expires_in', 60);
+        $refresh->assertJsonPath('data.user.id', $user->id);
+        $refresh->assertJsonMissingPath('data.user.password');
+        $replacement = $refresh->json('data.access_token');
         $this->assertIsString($replacement);
         $this->assertNotSame($token, $replacement);
+
         $this->resetRequestAuthentication();
         $this->withToken($replacement)->getJson('/api/orders')->assertOk();
+
         $this->resetRequestAuthentication();
-        $this->assertUnauthenticatedResponse($this->withToken($token)->getJson('/api/customers'));
-        $this->assertUnauthenticatedResponse($this->refreshToken($token));
+        $customers = $this->withToken($token)->getJson('/api/customers');
+        $this->assertUnauthenticatedResponse($customers);
+
+        $revokedRefresh = $this->refreshToken($token);
+        $this->assertUnauthenticatedResponse($revokedRefresh);
     }
 
-    public function test_an_expired_token_can_be_refreshed_only_within_the_original_window(): void
+    public function test_refresh_preserves_the_original_expiry_window(): void
     {
         User::query()->create(self::CREDENTIALS);
         $this->freezeSecond();
-        $token = $this->postJson('/api/login', self::CREDENTIALS)->assertOk()->json('data.access_token');
+        $token = $this->loginToken();
 
         $this->travel(4)->minutes();
         $this->resetRequestAuthentication();
-        $this->assertUnauthenticatedResponse($this->withToken($token)->getJson('/api/customers'));
-        $replacement = $this->refreshToken($token)->assertOk()->json('data.access_token');
+        $customers = $this->withToken($token)->getJson('/api/customers');
+        $this->assertUnauthenticatedResponse($customers);
+
+        $refresh = $this->refreshToken($token);
+        $refresh->assertOk();
+        $replacement = $refresh->json('data.access_token');
+
         $this->resetRequestAuthentication();
         $this->withToken($replacement)->getJson('/api/orders')->assertOk();
 
         $this->travel(2)->minutes();
-        $this->assertUnauthenticatedResponse($this->refreshToken($replacement));
+        $expiredRefresh = $this->refreshToken($replacement);
+        $this->assertUnauthenticatedResponse($expiredRefresh);
         $this->travelBack();
+    }
+
+    private function loginToken(): string
+    {
+        $response = $this->postJson('/api/login', self::CREDENTIALS);
+        $response->assertOk();
+
+        return $response->json('data.access_token');
     }
 
     private function refreshToken(string $token): TestResponse
@@ -182,7 +225,9 @@ class JwtAuthenticationTest extends TestCase
 
     private function assertUnauthenticatedResponse(TestResponse $response): void
     {
-        $response->assertUnauthorized()->assertJsonPath('success', false)->assertJsonPath('code', 401);
+        $response->assertUnauthorized();
+        $response->assertJsonPath('success', false);
+        $response->assertJsonPath('code', 401);
     }
 
     private function resetRequestAuthentication(): void

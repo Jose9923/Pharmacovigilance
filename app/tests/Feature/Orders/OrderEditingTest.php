@@ -1,6 +1,6 @@
 <?php
 
-namespace Tests\Feature;
+namespace Tests\Feature\Orders;
 
 use App\Models\Customer;
 use App\Models\Medication;
@@ -34,8 +34,14 @@ class OrderEditingTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
-        $this->admin = User::create(['username' => 'admin', 'password' => 'test-password', 'role' => 'administrador']);
+
+        $this->admin = User::create([
+            'username' => 'admin',
+            'password' => 'test-password',
+            'role' => 'administrador',
+        ]);
         $this->actingAs($this->admin, 'api');
+
         $this->customer = Customer::create(['name' => 'Buyer', 'email' => 'buyer@example.test']);
         $this->first = Medication::create(['name' => 'First medication', 'lot_number' => 'LOT-A']);
         $this->second = Medication::create(['name' => 'Second medication', 'lot_number' => 'LOT-B']);
@@ -48,6 +54,7 @@ class OrderEditingTest extends TestCase
         $order = $this->orderWith($this->first, $this->first);
         [$changed, $untouched] = $order->items()->orderBy('id')->pluck('id')->all();
         $url = '/api/orders/'.$order->id;
+
         $this->patchJson($url, [
             'purchase_date' => '2024-04-02 15:00:00',
             'items' => [
@@ -56,13 +63,16 @@ class OrderEditingTest extends TestCase
             ],
         ])->assertOk();
 
-        $newLine = $this->getJson($url)->assertOk()->assertJsonCount(3, 'data.medications')
+        $detail = $this->getJson($url)
+            ->assertOk()
+            ->assertJsonCount(3, 'data.medications')
             ->assertJsonPath('data.medications.0.id', $this->second->id)
             ->assertJsonPath('data.medications.0.pivot.id', $changed)
             ->assertJsonPath('data.medications.1.id', $this->first->id)
             ->assertJsonPath('data.medications.1.pivot.id', $untouched)
-            ->assertJsonPath('data.medications.2.id', $this->second->id)
-            ->json('data.medications.2.pivot.id');
+            ->assertJsonPath('data.medications.2.id', $this->second->id);
+
+        $newLine = $detail->json('data.medications.2.pivot.id');
         $this->assertIsInt($newLine);
         $this->assertNotContains($newLine, [$changed, $untouched]);
         $this->assertSame('2024-04-02', $order->fresh()->purchase_date->toDateString());
@@ -83,6 +93,7 @@ class OrderEditingTest extends TestCase
             ],
             'removed_item_ids' => [$removed],
         ])->assertForbidden();
+
         $this->assertDatabaseHas('order_items', ['id' => $changed, 'medication_id' => $this->first->id]);
         $this->assertDatabaseHas('order_items', ['id' => $removed, 'medication_id' => $this->first->id]);
         $this->assertSame(2, $order->items()->count());
@@ -92,15 +103,23 @@ class OrderEditingTest extends TestCase
     public function test_adding_or_editing_lines_requires_write_permission(): void
     {
         $operator = User::create(['username' => 'operator', 'password' => 'test-password', 'role' => 'operador']);
-        $writeId = $operator->assignedRole->permissions()->where('name', 'operations.write')->value('permissions.id');
+        $writeId = $operator->assignedRole->permissions()
+            ->where('name', 'operations.write')
+            ->value('permissions.id');
         $operator->assignedRole->permissions()->detach($writeId);
         $this->actingAs($operator, 'api');
         $order = $this->orderWith($this->first);
         $line = $order->items()->firstOrFail();
         $url = '/api/orders/'.$order->id;
 
-        $this->patchJson($url, ['items' => [['id' => $line->id, 'medication_id' => $this->second->id]]])->assertForbidden();
-        $this->patchJson($url, ['items' => [['medication_id' => $this->second->id]]])->assertForbidden();
+        $this->patchJson($url, [
+            'items' => [['id' => $line->id, 'medication_id' => $this->second->id]],
+        ])->assertForbidden();
+
+        $this->patchJson($url, [
+            'items' => [['medication_id' => $this->second->id]],
+        ])->assertForbidden();
+
         $this->assertSame(1, $order->items()->count());
         $this->assertSame($this->first->id, $line->fresh()->medication_id);
     }
@@ -123,6 +142,7 @@ class OrderEditingTest extends TestCase
         foreach ($invalid as $changes) {
             $this->patchJson('/api/orders/'.$order->id, ['purchase_date' => '2024-04-03', ...$changes])
                 ->assertUnprocessable();
+
             $this->assertSame('2024-04-01', $order->fresh()->purchase_date->toDateString());
             $this->assertSame($this->first->id, $line->fresh()->medication_id);
             $this->assertSame($this->first->id, $foreign->fresh()->medication_id);
@@ -141,6 +161,7 @@ class OrderEditingTest extends TestCase
         $this->patchJson($url, ['removed_item_ids' => [$line->id]])->assertConflict();
         $this->deleteJson($itemUrl)->assertConflict();
         $this->patchJson($itemUrl, ['order_id' => $other->id])->assertConflict();
+
         $this->assertDatabaseHas('order_items', ['id' => $line->id, 'order_id' => $order->id]);
     }
 
@@ -148,11 +169,19 @@ class OrderEditingTest extends TestCase
     {
         $order = $this->orderWith($this->first);
         $other = $this->orderWith($this->second);
-        $extra = $this->postJson('/api/order-items', ['order_id' => $order->id, 'medication_id' => $this->first->id])
-            ->assertCreated()->json('data.id');
-        $this->patchJson('/api/order-items/'.$extra, ['order_id' => $other->id])->assertOk();
+
+        $created = $this->postJson('/api/order-items', [
+            'order_id' => $order->id,
+            'medication_id' => $this->first->id,
+        ])->assertCreated();
+        $extra = $created->json('data.id');
+        $itemUrl = '/api/order-items/'.$extra;
+
+        $this->patchJson($itemUrl, ['order_id' => $other->id])->assertOk();
         $this->assertDatabaseHas('order_items', ['id' => $extra, 'order_id' => $other->id]);
-        $this->deleteJson('/api/order-items/'.$extra)->assertOk();
+
+        $this->deleteJson($itemUrl)->assertOk();
+
         $this->assertSame(1, $order->items()->count());
         $this->assertSame(1, $other->items()->count());
     }
@@ -161,11 +190,15 @@ class OrderEditingTest extends TestCase
     {
         $order = $this->orderWith($this->first);
         $line = $order->items()->firstOrFail();
+
         $this->patchJson('/api/order-items/'.$line->id, ['medication_id' => $this->second->id])->assertOk();
         $this->assertSame($this->second->id, $line->fresh()->medication_id);
+
         $this->patchJson('/api/orders/'.$order->id, [
-            'removed_item_ids' => [$line->id], 'items' => [['medication_id' => $this->second->id]],
+            'removed_item_ids' => [$line->id],
+            'items' => [['medication_id' => $this->second->id]],
         ])->assertOk();
+
         $this->assertDatabaseMissing('order_items', ['id' => $line->id]);
         $this->assertSame([$this->second->id], $order->items()->pluck('medication_id')->all());
     }
@@ -174,7 +207,9 @@ class OrderEditingTest extends TestCase
     {
         $order = $this->orderWith($this->first);
         $other = $this->orderWith($this->second);
+
         $this->deleteJson('/api/orders/'.$order->id)->assertOk();
+
         $this->assertDatabaseMissing('orders', ['id' => $order->id]);
         $this->assertDatabaseMissing('order_items', ['order_id' => $order->id]);
         $this->assertSame(1, $other->items()->count());
@@ -184,12 +219,19 @@ class OrderEditingTest extends TestCase
     {
         $order = $this->orderWith();
         $url = '/api/orders/'.$order->id;
+
         $this->patchJson($url, ['purchase_date' => '2024-05-02'])->assertConflict();
         $this->assertSame('2024-04-01', $order->fresh()->purchase_date->toDateString());
+
         $this->patchJson($url, [
-            'purchase_date' => '2024-05-02', 'items' => [['medication_id' => $this->first->id]],
+            'purchase_date' => '2024-05-02',
+            'items' => [['medication_id' => $this->first->id]],
         ])->assertOk();
-        $this->getJson($url)->assertOk()->assertJsonCount(1, 'data.medications')->assertJsonPath('data.medications.0.id', $this->first->id);
+
+        $this->getJson($url)
+            ->assertOk()
+            ->assertJsonCount(1, 'data.medications')
+            ->assertJsonPath('data.medications.0.id', $this->first->id);
     }
 
     public function test_alerted_medication_must_stay_on_the_order(): void
@@ -197,18 +239,24 @@ class OrderEditingTest extends TestCase
         $order = $this->orderWith($this->first, $this->first, $this->second);
         [$one, $two] = $order->items()->orderBy('id')->pluck('id')->all();
         $order->alerts()->create([
-            'user_id' => $this->admin->id, 'customer_id' => $this->customer->id,
-            'medication_id' => $this->first->id, 'sent_at' => '2024-04-02',
+            'user_id' => $this->admin->id,
+            'customer_id' => $this->customer->id,
+            'medication_id' => $this->first->id,
+            'sent_at' => '2024-04-02',
         ]);
         $url = '/api/orders/'.$order->id;
+
         $this->patchJson($url, [
-            'items' => [['id' => $one, 'medication_id' => $this->second->id]], 'removed_item_ids' => [$two],
+            'items' => [['id' => $one, 'medication_id' => $this->second->id]],
+            'removed_item_ids' => [$two],
         ])->assertConflict();
         $this->assertSame(2, $order->items()->where('medication_id', $this->first->id)->count());
+
         $this->patchJson($url, ['removed_item_ids' => [$one]])->assertOk();
         $this->patchJson($url, ['removed_item_ids' => [$two]])->assertConflict();
         $this->deleteJson('/api/order-items/'.$two)->assertConflict();
         $this->deleteJson($url)->assertConflict();
+
         $this->assertSame(1, $order->items()->where('medication_id', $this->first->id)->count());
         $this->assertSame(1, $order->alerts()->count());
     }

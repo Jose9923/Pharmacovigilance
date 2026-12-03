@@ -33,6 +33,7 @@ Route::middleware('auth:api')->group(function () {
         Route::get('medications', [MedicationController::class, 'index'])->name('medications.index');
         Route::get('medications/{id}', [MedicationController::class, 'show'])->name('medications.show');
         Route::get('orders', [OrderController::class, 'index'])->name('orders.index');
+        Route::get('orders/export', [OrderController::class, 'export'])->name('orders.export');
         Route::get('orders/{id}', [OrderController::class, 'show'])->name('orders.show');
         Route::get('order-items', [OrderItemController::class, 'index'])->name('order-items.index');
         Route::get('order-items/{id}', [OrderItemController::class, 'show'])->name('order-items.show');

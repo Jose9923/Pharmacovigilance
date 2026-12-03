@@ -4,8 +4,10 @@ namespace App\Services;
 
 use App\Models\Order;
 use App\Repositories\OrderRepository;
-use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\DB;
+use RuntimeException;
+use SplTempFileObject;
 use Symfony\Component\HttpKernel\Exception\ConflictHttpException;
 use Throwable;
 
@@ -13,26 +15,73 @@ class OrderService
 {
     public function __construct(private readonly OrderRepository $orders) {}
 
-    public function all(): Collection
-    {
-        return $this->orders->all();
-    }
-
     public function create(array $data): Order
     {
         return $this->orders->create($data);
     }
 
-    public function listOrders(array $filters): Collection
+    public function listOrders(array $filters): LengthAwarePaginator
     {
-        return isset($filters['lot']) ? $this->searchByLot($filters) : $this->all();
+        return $this->orders->paginate($filters, $this->purchaseDateRange($filters));
     }
 
-    public function searchByLot(array $filters): Collection
+    public function exportCsv(array $filters): SplTempFileObject
     {
-        $range = PurchaseDateRange::fromFilters($filters);
+        $file = new SplTempFileObject;
+        if ($file->fwrite("\xEF\xBB\xBF") !== 3) {
+            throw new RuntimeException('No se pudo iniciar el archivo CSV.');
+        }
+        $this->writeCsvRow($file, ['Pedido', 'Fecha de compra', 'Cliente', 'Correo', 'Teléfono']);
 
-        return $this->orders->searchByLot($filters['lot'], $range->start, $range->endExclusive);
+        DB::beginTransaction();
+
+        try {
+            foreach ($this->orders->forExport($filters, $this->purchaseDateRange($filters)) as $order) {
+                $this->writeCsvRow($file, [
+                    $order->id,
+                    $order->purchase_date->format('Y-m-d H:i:s'),
+                    $this->csvText($order->customer->name),
+                    $this->csvText($order->customer->email),
+                    $this->csvText($order->customer->phone),
+                ]);
+            }
+
+            if (! $file->fflush()) {
+                throw new RuntimeException('No se pudo completar el archivo CSV.');
+            }
+            DB::commit();
+        } catch (Throwable $exception) {
+            DB::rollBack();
+
+            throw $exception;
+        }
+
+        $file->rewind();
+
+        return $file;
+    }
+
+    private function purchaseDateRange(array $filters): ?PurchaseDateRange
+    {
+        return isset($filters['lot']) ? PurchaseDateRange::fromFilters($filters) : null;
+    }
+
+    private function writeCsvRow(SplTempFileObject $file, array $fields): void
+    {
+        if (! $file->fputcsv($fields, ',', '"', '', "\r\n")) {
+            throw new RuntimeException('No se pudo escribir la fila del archivo CSV.');
+        }
+    }
+
+    private function csvText(?string $value): string
+    {
+        $value ??= '';
+        // El apóstrofo conserva el valor como texto cuando se abre en una hoja de cálculo.
+        if (preg_match('/^\p{Z}*[\p{Cc}\p{Cf}=+@−＝＋－＠-]/u', $value)) {
+            return "'".$value;
+        }
+
+        return $value;
     }
 
     public function findOrFail(int $id): Order

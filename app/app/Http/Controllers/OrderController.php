@@ -9,6 +9,7 @@ use App\Http\Requests\PatchOrderRequest;
 use App\Http\Requests\ResourceIdRequest;
 use App\Services\OrderService;
 use Illuminate\Http\JsonResponse;
+use Symfony\Component\HttpFoundation\BinaryFileResponse;
 use Throwable;
 
 class OrderController extends Controller
@@ -17,6 +18,20 @@ class OrderController extends Controller
     {
         try {
             return ApiResponse::success($service->listOrders($request->validated()), 'Pedidos consultados');
+        } catch (Throwable $exception) {
+            return $this->crudError($exception);
+        }
+    }
+
+    public function export(OrderIndexRequest $request, OrderService $service): BinaryFileResponse|JsonResponse
+    {
+        try {
+            $file = $service->exportCsv($request->validated());
+
+            return response()->download($file, 'pedidos.csv', [
+                'Content-Type' => 'text/csv; charset=UTF-8',
+                'Cache-Control' => 'no-store',
+            ])->setPrivate();
         } catch (Throwable $exception) {
             return $this->crudError($exception);
         }

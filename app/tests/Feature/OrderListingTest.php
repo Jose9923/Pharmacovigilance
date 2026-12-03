@@ -1,0 +1,186 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\Customer;
+use App\Models\Medication;
+use App\Models\Order;
+use App\Models\User;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Testing\TestResponse;
+use PHPUnit\Framework\Attributes\DataProvider;
+use Tests\TestCase;
+
+class OrderListingTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private const COLUMNS = ['Pedido', 'Fecha de compra', 'Cliente', 'Correo', 'Teléfono'];
+
+    private User $reader;
+
+    private Customer $customer;
+
+    protected function beforeRefreshingDatabase(): void
+    {
+        config([
+            'database.default' => 'sqlite',
+            'database.connections.sqlite.database' => ':memory:',
+            'database.connections.sqlite.url' => null,
+            'app.key' => 'base64:'.base64_encode(random_bytes(32)),
+            'jwt.secret' => bin2hex(random_bytes(32)),
+            'jwt.algo' => 'HS256',
+            'cache.default' => 'array',
+        ]);
+    }
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->reader = User::query()->create(['username' => 'lectora', 'password' => 'clave-de-prueba', 'role' => 'consulta']);
+        $this->customer = Customer::query()->create([
+            'name' => 'María, "Luz"', 'email' => 'maria@example.test', 'phone' => '5551234',
+        ]);
+    }
+
+    public function test_default_page_size_order_and_totals_are_stable_across_pages(): void
+    {
+        $this->actingAs($this->reader, 'api');
+        $tied = [];
+        for ($i = 0; $i < 16; $i++) {
+            $tied[] = $this->order('2024-04-02')->id;
+        }
+        $oldest = $this->order('2024-04-01');
+        $expected = [...array_reverse($tied), $oldest->id];
+
+        $first = $this->getJson('/api/orders')->assertOk()->assertJsonPath('success', true);
+        $this->assertSame(array_slice($expected, 0, 15), array_column($first->json('data'), 'id'));
+        $first->assertJsonPath('pagination.current_page', 1)->assertJsonPath('pagination.last_page', 2)
+            ->assertJsonPath('pagination.per_page', 15)->assertJsonPath('pagination.total', 17);
+
+        $second = $this->getJson('/api/orders?page=2')->assertOk()->assertJsonPath('pagination.current_page', 2);
+        $this->assertSame(array_slice($expected, 15), array_column($second->json('data'), 'id'));
+        $this->getJson('/api/orders?page=3')->assertOk()->assertJsonPath('data', [])
+            ->assertJsonPath('pagination.current_page', 3)->assertJsonPath('pagination.total', 17);
+        $this->getJson('/api/orders?page='.PHP_INT_MAX)->assertOk()->assertJsonPath('data', [])
+            ->assertJsonPath('pagination.current_page', PHP_INT_MAX);
+        $this->getJson('/api/orders?per_page=100')->assertOk()->assertJsonCount(17, 'data')
+            ->assertJsonPath('pagination.per_page', 100)->assertJsonPath('pagination.last_page', 1);
+    }
+
+    public function test_csv_exports_every_matching_order_once_in_the_same_order_as_the_list(): void
+    {
+        $this->actingAs($this->reader, 'api');
+        $medication = Medication::query()->create(['name' => 'Alfa', 'lot_number' => 'LOT-A']);
+        $secondInLot = Medication::query()->create(['name' => 'Beta', 'lot_number' => 'LOT-A']);
+        $otherLot = Medication::query()->create(['name' => 'Gamma', 'lot_number' => 'LOT-B']);
+        $this->order('2024-02-27 23:59:59', $medication);
+        $first = $this->order('2024-02-28 00:00:00', $medication);
+        $second = $this->order('2024-02-29 23:59:59', $medication);
+        $third = $this->order('2024-02-29 23:59:59', $medication);
+        $third->items()->create(['medication_id' => $secondInLot->id]);
+        $this->order('2024-03-01 00:00:00', $medication);
+        $this->order('2024-02-29 12:00:00', $otherLot);
+        $filter = 'lot=LOT-A&start_date=2024-02-28&end_date=2024-02-29';
+
+        $list = $this->getJson('/api/orders?'.$filter)->assertOk()->assertJsonPath('pagination.total', 3);
+        $expected = [$third->id, $second->id, $first->id];
+        $this->assertSame($expected, array_column($list->json('data'), 'id'));
+        $this->getJson('/api/orders?'.$filter.'&per_page=1&page=2')->assertOk()
+            ->assertJsonCount(1, 'data')->assertJsonPath('data.0.id', $second->id)
+            ->assertJsonPath('pagination.last_page', 3)->assertJsonPath('pagination.total', 3);
+
+        $rows = $this->csvRows($this->get('/api/orders/export?'.$filter.'&per_page=1&page=2'));
+        $this->assertSame(self::COLUMNS, array_shift($rows));
+        $this->assertSame(array_map('strval', $expected), array_column($rows, 0));
+        $this->assertStringContainsString('2024-02-29', $rows[0][1]);
+        $this->assertSame([$this->customer->name, $this->customer->email, $this->customer->phone], array_slice($rows[0], 2));
+    }
+
+    public function test_no_matches_return_an_empty_list_and_a_csv_containing_only_the_headers(): void
+    {
+        $this->actingAs($this->reader, 'api');
+        $this->order(date('Y-m-d'));
+        $this->getJson('/api/orders?lot=ausente')->assertOk()->assertJsonPath('data', [])
+            ->assertJsonPath('pagination.total', 0);
+        $this->assertSame([self::COLUMNS], $this->csvRows($this->get('/api/orders/export?lot=ausente')));
+    }
+
+    public function test_csv_exports_formula_like_names_and_international_phones_as_text(): void
+    {
+        $this->actingAs($this->reader, 'api');
+        $this->customer->update(['name' => '=2+3', 'phone' => '+12025550123']);
+        $this->order('2024-04-02');
+
+        $rows = $this->csvRows($this->get('/api/orders/export'));
+        $this->assertCount(2, $rows);
+        foreach ([2 => $this->customer->name, 4 => $this->customer->phone] as $column => $original) {
+            $this->assertStringContainsString($original, $rows[1][$column]);
+            $this->assertDoesNotMatchRegularExpression('/^\s*[=+@-]/u', $rows[1][$column]);
+        }
+    }
+
+    #[DataProvider('invalidFilters')]
+    public function test_both_endpoints_reject_invalid_query_parameters(string $query, string $field): void
+    {
+        $this->actingAs($this->reader, 'api');
+        foreach (['/api/orders', '/api/orders/export'] as $endpoint) {
+            $this->getJson($endpoint.'?'.$query)->assertUnprocessable()->assertJsonValidationErrors($field);
+        }
+    }
+
+    public static function invalidFilters(): array
+    {
+        return [
+            'page below one' => ['page=0', 'page'],
+            'fractional page' => ['page=1.5', 'page'],
+            'page size below one' => ['per_page=0', 'per_page'],
+            'page size over limit' => ['per_page=101', 'per_page'],
+            'dates without lot' => ['start_date=2024-02-28', 'lot'],
+            'invalid date' => ['lot=A&start_date=2024-02-30', 'start_date'],
+            'inverted dates' => ['lot=A&start_date=2024-03-01&end_date=2024-02-29', 'end_date'],
+        ];
+    }
+
+    public function test_listing_and_csv_require_authentication_and_read_permission(): void
+    {
+        $paths = ['/api/orders', '/api/orders/export'];
+        foreach ($paths as $path) {
+            $this->get($path)->assertUnauthorized();
+        }
+        $this->reader->assignedRole->permissions()->detach();
+        $this->actingAs($this->reader, 'api');
+        foreach ($paths as $path) {
+            $this->get($path)->assertForbidden();
+        }
+    }
+
+    private function order(string $purchaseDate, ?Medication $medication = null): Order
+    {
+        $order = $this->customer->orders()->create(['purchase_date' => $purchaseDate]);
+        if ($medication) {
+            $order->items()->create(['medication_id' => $medication->id]);
+        }
+
+        return $order;
+    }
+
+    private function csvRows(TestResponse $response): array
+    {
+        $response->assertOk()->assertDownload();
+        $this->assertStringStartsWith('text/csv', $response->headers->get('Content-Type'));
+        $csv = $response->streamedContent();
+        $this->assertStringStartsWith("\xEF\xBB\xBF", $csv);
+
+        $stream = fopen('php://memory', 'w+');
+        fwrite($stream, substr($csv, 3));
+        rewind($stream);
+        $rows = [];
+        while (($row = fgetcsv($stream, separator: ',', escape: '')) !== false) {
+            $rows[] = $row;
+        }
+        fclose($stream);
+
+        return $rows;
+    }
+}

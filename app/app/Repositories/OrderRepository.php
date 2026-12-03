@@ -3,8 +3,10 @@
 namespace App\Repositories;
 
 use App\Models\Order;
+use App\Services\PurchaseDateRange;
 use Illuminate\Database\Eloquent\Builder;
-use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Pagination\LengthAwarePaginator;
+use Illuminate\Support\LazyCollection;
 
 class OrderRepository
 {
@@ -13,27 +15,42 @@ class OrderRepository
         return Order::query()->create($data);
     }
 
-    public function searchByLot(string $lot, string $start, string $endExclusive): Collection
+    public function paginate(array $filters, ?PurchaseDateRange $range): LengthAwarePaginator
     {
-        return $this->listing()
-            ->where('purchase_date', '>=', $start)
-            ->where('purchase_date', '<', $endExclusive)
-            ->whereRelation('medications', 'lot_number', '=', $lot)
-            ->get();
+        $page = (int) ($filters['page'] ?? 1);
+        $perPage = (int) ($filters['per_page'] ?? 15);
+        $query = $this->listing($filters, $range);
+        $total = $query->count();
+
+        // Solo calculamos el desplazamiento cuando existe al menos una fila en esa página.
+        $items = [];
+        if ($total > 0 && $page - 1 <= intdiv($total - 1, $perPage)) {
+            $items = $query->forPage($page, $perPage)->get();
+        }
+
+        return new LengthAwarePaginator($items, $total, $perPage, $page);
     }
 
-    public function all(): Collection
+    public function forExport(array $filters, ?PurchaseDateRange $range): LazyCollection
     {
-        return $this->listing()->get();
+        return $this->listing($filters, $range)->lazy(500);
     }
 
-    private function listing(): Builder
+    private function listing(array $filters, ?PurchaseDateRange $range): Builder
     {
-        return Order::query()
+        $query = Order::query()
             ->select(['id', 'customer_id', 'purchase_date'])
             ->with('customer:id,name,email,phone')
             ->orderByDesc('purchase_date')
             ->orderByDesc('id');
+
+        if ($range !== null) {
+            $query->where('purchase_date', '>=', $range->start)
+                ->where('purchase_date', '<', $range->endExclusive)
+                ->whereRelation('medications', 'lot_number', '=', $filters['lot']);
+        }
+
+        return $query;
     }
 
     public function lockForUpdate(int $id): Order

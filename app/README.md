@@ -42,7 +42,8 @@ start=$(date -u -d '59 days ago' +%F)
 end=$(date -u +%F)
 filters="lot=$lot&start_date=$start&end_date=$end"
 curl -fsS "${auth[@]}" "$api/medications/search?$filters" | jq '.data'
-orders=$(curl -fsS "${auth[@]}" "$api/orders?$filters")
+orders=$(curl -fsS "${auth[@]}" "$api/orders?$filters&page=1&per_page=15")
+jq '.pagination' <<< "$orders"
 jq '.data[] | {id, purchase_date, customer}' <<< "$orders"
 order_id=$(jq -er '.data[0].id' <<< "$orders")
 order=$(curl -fsS "${auth[@]}" "$api/orders/$order_id")
@@ -53,7 +54,18 @@ curl -fsS "${auth[@]}" "$api/customers/$customer_id" | jq '.data'
 
 La búsqueda devuelve «Preparado de ejemplo A». Cada pedido muestra la fecha y los datos de contacto del cliente. El detalle incluye todos los medicamentos de ese pedido. Los lotes se tratan como texto para conservar los ceros iniciales.
 
-**3. Enviar la alerta y verificarla.** Este ejemplo selecciona todos los pedidos devueltos. Para avisar solo al comprador del pedido abierto, cambia la expresión de `ids` por `[.data[0].id]`. El envío valida el lote y las mismas fechas de la consulta antes de contactar al proveedor.
+`GET /api/orders` devuelve la lista de la página en `data`. En la raíz de la respuesta, `pagination` contiene `current_page`, `last_page`, `per_page` y `total`. Los valores predeterminados son `page=1` y `per_page=15`, con un máximo de 100 pedidos por página.
+
+Para descargar todos los pedidos que coinciden con los filtros, usa el mismo JWT en `GET /api/orders/export`. El CSV está en UTF-8 y contiene las columnas `Pedido`, `Fecha de compra`, `Cliente`, `Correo` y `Teléfono`. La exportación incluye todas las coincidencias incluso si la URL lleva `page` y `per_page`.
+
+Los datos de contacto que una hoja de cálculo podría interpretar como fórmula, como un teléfono con `+`, llevan un apóstrofo inicial en el CSV para que se lean como texto.
+
+```bash
+curl -fsS -H "Authorization: Bearer $token" -H 'Accept: text/csv' \
+  "$api/orders/export?$filters&page=1&per_page=1" -o "pedidos-$lot.csv"
+```
+
+**3. Enviar la alerta y verificarla.** El ejemplo toma únicamente los IDs de la página guardada en `orders`. Con el seeder recién cargado y el intervalo de 60 días, esa página normalmente contiene dos pedidos. Para avisar solo al comprador del pedido abierto, cambia la expresión de `ids` por `[.data[0].id]`. El envío valida el lote y las mismas fechas de la consulta antes de contactar al proveedor.
 
 ```bash
 ids=$(jq -c '[.data[].id]' <<< "$orders")

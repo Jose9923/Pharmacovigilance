@@ -24,27 +24,26 @@ class OrderItemRepository
         return OrderItem::query()->create($data);
     }
 
-    public function update(int $id, array $data): OrderItem
+    public function update(OrderItem $item, array $data): OrderItem
     {
-        $item = $this->findOrFail($id);
         $item->update($data);
 
         return $item;
     }
 
-    public function delete(int $id): void
+    public function delete(OrderItem $item): void
     {
-        $this->findOrFail($id)->delete();
+        $item->delete();
     }
 
-    public function lockForChange(int $id): OrderItem
+    public function lockOrders(array $ids): void
     {
-        // lockForUpdate es para cuando se va a modificar un registro, para que no lo modifique otro proceso al mismo tiempo
-        $item = OrderItem::lockForUpdate()->findOrFail($id);
+        Order::query()->orderBy('id')->lockForUpdate()->findOrFail($ids, ['id']);
+    }
 
-        Order::lockForUpdate()->findOrFail($item->order_id);
-
-        return $item;
+    public function lockForUpdate(int $id): OrderItem
+    {
+        return OrderItem::query()->lockForUpdate()->findOrFail($id);
     }
 
     public function hasAlert(OrderItem $item): bool
@@ -55,12 +54,15 @@ class OrderItemRepository
             ->exists();
     }
 
-    public function hasAnotherMatchingItem(OrderItem $item): bool
+    public function hasAnotherItem(OrderItem $item, ?int $medicationId = null): bool
     {
-        return OrderItem::query()
+        $others = OrderItem::query()
             ->where('order_id', $item->order_id)
-            ->where('medication_id', $item->medication_id)
-            ->where('id', '!=', $item->id)
-            ->exists();
+            ->where('id', '!=', $item->id);
+        if ($medicationId !== null) {
+            $others->where('medication_id', $medicationId);
+        }
+
+        return $others->exists();
     }
 }

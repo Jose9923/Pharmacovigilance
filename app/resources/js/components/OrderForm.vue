@@ -1,21 +1,44 @@
 <script setup>
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
+import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue';
 import { api } from '../api.js';
 import BaseDialog from './BaseDialog.vue';
 import BaseButton from './BaseButton.vue';
 
-const props = defineProps({ orderId: { type: Number, default: null } });
+const props = defineProps({
+    orderId: { type: Number, default: null },
+    canDeleteItems: Boolean,
+});
 const emit = defineEmits(['close', 'saved']);
 const customers = ref([]);
+const medications = ref([]);
+const medicationLines = ref([]);
+const removedItemIds = ref([]);
+let nextLineKey = 1;
 const original = ref(null);
 const customerId = ref('');
 const purchaseDate = ref('');
 const loading = ref(true);
 const saving = ref(false);
 const loadError = ref('');
+const loadingMedications = ref(false);
+const medicationError = ref('');
 const saveError = ref('');
 const controller = new AbortController();
-const title = computed(() => props.orderId ? `Edit order #${props.orderId}` : 'Create order');
+const title = computed(() => props.orderId ? 'Edit order' : 'Create order');
+const needsFirstMedication = computed(() => medicationLines.value.length === 1 && !medicationLines.value[0].medicationId);
+const canSave = computed(() => customerId.value && purchaseDate.value && !saving.value
+    && !loading.value && !loadError.value && !loadingMedications.value && !medicationError.value
+    && medications.value.length && medicationLines.value.length && medicationLines.value.every(line => line.medicationId)
+    && (!removedItemIds.value.length || props.canDeleteItems));
+
+function medicationLine(medication) {
+    return {
+        key: nextLineKey++,
+        itemId: medication?.pivot.id,
+        originalMedicationId: medication?.id,
+        medicationId: medication?.id ?? '',
+    };
+}
 
 async function load() {
     loading.value = true;
@@ -29,6 +52,10 @@ async function load() {
         customers.value = list.data;
         original.value = detail?.data;
         customerId.value = original.value?.customer_id ?? '';
+        medicationLines.value = original.value?.medications.length
+            ? original.value.medications.map(medicationLine)
+            : [medicationLine()];
+        removedItemIds.value = [];
         const date = original.value ? new Date(original.value.purchase_date) : new Date();
         purchaseDate.value = date.toISOString().slice(0, 19);
     } catch (cause) {
@@ -38,16 +65,59 @@ async function load() {
     }
 }
 
+async function loadMedications() {
+    loadingMedications.value = true;
+    medicationError.value = '';
+    try {
+        const result = await api('/medications', { signal: controller.signal });
+        medications.value = result.data;
+    } catch (cause) {
+        if (!controller.signal.aborted) medicationError.value = cause.message;
+    } finally {
+        loadingMedications.value = false;
+    }
+}
+
+async function addLine() {
+    const line = medicationLine();
+    medicationLines.value.push(line);
+    await nextTick();
+    document.getElementById('order-medication-' + line.key)?.focus();
+}
+
+async function removeLine(index) {
+    const lines = medicationLines.value;
+    if (lines.length <= 1) return;
+    const itemId = lines[index].itemId;
+    if (itemId && !props.canDeleteItems) return;
+    if (itemId) removedItemIds.value.push(itemId);
+    lines.splice(index, 1);
+    const next = lines[index] ?? lines.at(-1);
+    await nextTick();
+    document.getElementById('order-medication-' + next.key)?.focus();
+}
+
 async function save() {
-    if (saving.value || loading.value || loadError.value || !customerId.value || !purchaseDate.value) return;
+    if (!canSave.value) return;
     saving.value = true;
     saveError.value = '';
     try {
         const body = {};
         const isoDate = new Date(purchaseDate.value + 'Z').toISOString();
         if (customerId.value !== original.value?.customer_id) body.customer_id = customerId.value;
-        if (!original.value || isoDate !== new Date(original.value.purchase_date).toISOString()) {
+        if (!original.value || isoDate.slice(0, 19) !== new Date(original.value.purchase_date).toISOString().slice(0, 19)) {
             body.purchase_date = isoDate;
+        }
+        if (props.orderId) {
+            const changes = [];
+            for (const line of medicationLines.value) {
+                if (!line.itemId) changes.push({ medication_id: line.medicationId });
+                else if (line.medicationId !== line.originalMedicationId) changes.push({ id: line.itemId, medication_id: line.medicationId });
+            }
+            if (changes.length) body.items = changes;
+            if (removedItemIds.value.length) body.removed_item_ids = removedItemIds.value;
+        } else {
+            body.medication_ids = medicationLines.value.map(line => line.medicationId);
         }
         if (!Object.keys(body).length) {
             emit('close');
@@ -63,7 +133,10 @@ async function save() {
     }
 }
 
-onMounted(load);
+onMounted(() => {
+    load();
+    loadMedications();
+});
 onBeforeUnmount(() => controller.abort());
 </script>
 
@@ -82,14 +155,41 @@ onBeforeUnmount(() => controller.abort());
             <label class="field">Purchase date (UTC)
                 <input v-model="purchaseDate" type="datetime-local" step="1" required :disabled="saving">
             </label>
-            <p v-if="!orderId">After you save the order, you can add medications.</p>
+            <fieldset class="record-form min-w-0" :disabled="saving">
+                <legend class="mb-2 font-semibold">Medications</legend>
+                <p v-if="loadingMedications" role="status">Loading medications…</p>
+                <div v-else-if="medicationError" class="notice notice--error" role="alert">
+                    {{ medicationError }}
+                    <BaseButton action="retry" title="Retry loading medications" @click="loadMedications" />
+                </div>
+                <p v-else-if="!medications.length" role="status">Add a medication to the catalog before saving this order.</p>
+                <template v-else>
+                    <div v-for="(line, index) in medicationLines" :key="line.key" class="flex min-w-0 items-end gap-2">
+                        <label class="field flex-1">Line {{ index + 1 }} · Medication and lot number
+                            <select :id="'order-medication-' + line.key" v-model="line.medicationId" required
+                                :aria-describedby="needsFirstMedication ? 'order-medication-hint' : undefined">
+                                <option value="" disabled>Select a medication</option>
+                                <option v-for="item in medications" :key="item.id" :value="item.id">{{ item.name }} · Lot {{ item.lot_number }}</option>
+                            </select>
+                        </label>
+                        <BaseButton v-if="!line.itemId || canDeleteItems" action="delete"
+                            :disabled="medicationLines.length === 1"
+                            :title="medicationLines.length === 1 ? 'At least one medication line is required' : 'Remove medication line ' + (index + 1)"
+                            @click="removeLine(index)" />
+                    </div>
+                    <p v-if="needsFirstMedication" id="order-medication-hint">Select at least one medication to save the order.</p>
+                    <div class="action-group">
+                        <BaseButton action="add" title="Add medication line" @click="addLine" />
+                    </div>
+                </template>
+            </fieldset>
             <p v-if="saveError" class="notice notice--error" role="alert">{{ saveError }}</p>
         </form>
         <template #actions>
             <BaseButton action="cancel" title="Cancel" :disabled="saving" @click="emit('close')" />
             <BaseButton v-if="loadError" action="retry" title="Retry loading order details" @click="load" />
             <BaseButton v-else action="save" type="submit" form="order-header-form" title="Save order"
-                :disabled="saving || loading || !customerId || !purchaseDate" />
+                :disabled="!canSave" />
         </template>
     </BaseDialog>
 </template>

@@ -19,7 +19,7 @@ const error = ref('');
 const retry = ref(0);
 const buyer = computed(() => props.order.customer);
 const title = computed(() => ({
-    order: `Order #${props.order.id} details`,
+    order: 'Order details',
     buyer: 'Customer details',
     alert: 'Send alert to customer',
 })[props.mode]);
@@ -76,7 +76,7 @@ async function sendAlert() {
         <template v-if="mode === 'alert'">
             <p v-if="!filters.lot">Select a lot before sending an alert for this order.</p>
             <template v-else>
-                <p><strong>{{ buyer.name }}</strong> will receive an alert about lot <strong>{{ filters.lot }}</strong> in order <strong>#{{ order.id }}</strong>.</p>
+                <p><strong>{{ buyer.name }}</strong> will receive an alert about lot <strong>{{ filters.lot }}</strong> purchased on {{ dateFormat.format(new Date(order.purchase_date)) }}.</p>
                 <p class="recipient"><span>Customer email</span><strong>{{ buyer.email }}</strong></p>
                 <p>The email lists the affected medications and asks the customer to contact the pharmacy for guidance.</p>
             </template>

@@ -36,7 +36,8 @@ async function loadCustomers() {
     loadingCustomers.value = true;
     customerError.value = '';
     try {
-        const result = await api('/users/customer-options', { signal: controller.signal });
+        const path = props.session.permissions.includes('operations.read') ? '/customers' : '/users/customer-options';
+        const result = await api(path, { signal: controller.signal });
         if (!controller.signal.aborted) customers.value = result.data;
     } catch (cause) {
         if (!controller.signal.aborted) customerError.value = cause.message || 'Could not load customers.';
@@ -132,7 +133,7 @@ async function save() {
                             <select v-model="draft.customer_id" name="customer_id" :disabled="!customers?.length" required>
                                 <option disabled value="">Select a customer</option>
                                 <option v-for="customer in customers" :key="customer.id" :value="customer.id">
-                                    {{ customer.name }} (#{{ customer.id }})
+                                    {{ customer.name }}{{ customer.email ? ' · ' + customer.email : '' }}
                                 </option>
                             </select>
                         </label>

@@ -16,6 +16,12 @@ class OrderRequest extends FormRequest
         return [
             'customer_id' => ['bail', 'required', 'integer', 'numeric', 'min:1', 'exists:customers,id'],
             'purchase_date' => ['bail', 'required', 'date'],
+            'items' => ['sometimes', 'list'],
+            'items.*' => ['required', 'array:id,medication_id'],
+            'items.*.id' => ['sometimes', 'bail', 'required', 'integer', 'numeric', 'min:1', 'distinct'],
+            'items.*.medication_id' => ['bail', 'required', 'integer', 'numeric', 'min:1', 'exists:medications,id'],
+            'removed_item_ids' => ['sometimes', 'list'],
+            'removed_item_ids.*' => ['bail', 'required', 'integer', 'numeric', 'min:1', 'distinct'],
         ];
     }
 
@@ -29,6 +35,10 @@ class OrderRequest extends FormRequest
             'customer_id.exists' => 'The selected customer does not exist.',
             'purchase_date.required' => 'A purchase date is required.',
             'purchase_date.date' => 'Enter a valid purchase date.',
+            'items.*.medication_id.required' => 'Select a medication for each line.',
+            'items.*.medication_id.exists' => 'The selected medication does not exist.',
+            'items.*.id.distinct' => 'Each line can be edited only once.',
+            'removed_item_ids.*.distinct' => 'Each line can be removed only once.',
         ];
     }
 }

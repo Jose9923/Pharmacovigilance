@@ -20,7 +20,7 @@ class UserRepository
 
     public function findOrFail(int $id): User
     {
-        return User::query()->findOrFail($id);
+        return User::with('customer:id,name')->findOrFail($id);
     }
 
     public function lockForUpdate(int $id): User

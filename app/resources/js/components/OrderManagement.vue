@@ -89,6 +89,12 @@ function open(mode, order = null) {
     notice.value = '';
 }
 
+function orderLabel(order) {
+    const date = new Date(order.purchase_date);
+    const when = dateFormat.format(date) + ' at ' + timeFormat.format(date) + ' UTC';
+    return props.ownOnly ? `order from ${when}` : `order for ${order.customer.name} on ${when}`;
+}
+
 function saved(order, message) {
     const created = !selected.value;
     selected.value = order;
@@ -149,9 +155,9 @@ async function remove() {
                             </td>
                             <td v-if="ownOnly" data-label="Medications">{{ order.medications_count }}</td>
                             <td data-label="Actions" class="column-actions"><div class="action-group">
-                                <BaseButton action="view" :title="`View order #${order.id} and its medications`" @click="open('detail', order)" />
-                                <BaseButton v-if="canWrite" action="edit" :title="`Edit order #${order.id}`" @click="open('form', order)" />
-                                <BaseButton v-if="canDelete" action="delete" :title="`Delete order #${order.id}`" @click="open('delete', order)" />
+                                <BaseButton action="view" :title="`View ${orderLabel(order)}`" @click="open('detail', order)" />
+                                <BaseButton v-if="canWrite" action="edit" :title="`Edit ${orderLabel(order)}`" @click="open('form', order)" />
+                                <BaseButton v-if="canDelete" action="delete" :title="`Delete ${orderLabel(order)}`" @click="open('delete', order)" />
                             </div></td>
                         </tr></tbody>
                     </table>
@@ -162,12 +168,12 @@ async function remove() {
         </template>
     </section>
 
-    <OrderForm v-if="dialog === 'form' && canWrite" :order-id="selected?.id" @saved="saved" @close="dialog = ''" />
-    <OrderDetails v-if="dialog === 'detail' && canRead" :order-id="selected.id" :can-write="canWrite" :can-delete="canDelete"
-        :initial-notice="notice" @close="dialog = ''" />
-    <BaseDialog v-if="dialog === 'delete' && canDelete" :icon="icon" :title="`Delete order #${selected.id}`" :busy="deleting" @close="dialog = ''">
-        <p>Delete order <strong>#{{ selected.id }}</strong> for {{ selected.customer.name }}?</p>
-        <p>Only orders with no linked medications or alerts can be deleted.</p>
+    <OrderForm v-if="dialog === 'form' && canWrite" :order-id="selected?.id" :can-delete-items="canDelete"
+        @saved="saved" @close="dialog = ''" />
+    <OrderDetails v-if="dialog === 'detail' && canRead" :order-id="selected.id" :initial-notice="notice" @close="dialog = ''" />
+    <BaseDialog v-if="dialog === 'delete' && canDelete" :icon="icon" title="Delete order" :busy="deleting" @close="dialog = ''">
+        <p>Delete the <strong>{{ orderLabel(selected) }}</strong> and its medication lines?</p>
+        <p>Orders with recorded alerts cannot be deleted.</p>
         <p v-if="deleteError" class="notice notice--error" role="alert">{{ deleteError }}</p>
         <template #actions>
             <BaseButton action="cancel" title="Cancel" :disabled="deleting" @click="dialog = ''" />

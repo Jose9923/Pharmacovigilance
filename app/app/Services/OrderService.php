@@ -6,8 +6,10 @@ use App\Exports\OrdersExport;
 use App\Models\Order;
 use App\Models\User;
 use App\Repositories\OrderRepository;
+use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 use SplTempFileObject;
 use Symfony\Component\HttpKernel\Exception\ConflictHttpException;
 use Throwable;
@@ -18,7 +20,18 @@ class OrderService
 
     public function create(array $data): Order
     {
-        return $this->orders->create($data);
+        DB::beginTransaction();
+
+        try {
+            $order = $this->orders->create($data);
+            DB::commit();
+
+            return $order;
+        } catch (Throwable $exception) {
+            DB::rollBack();
+
+            throw $exception;
+        }
     }
 
     public function listOrders(array $filters, User $viewer): LengthAwarePaginator
@@ -54,7 +67,7 @@ class OrderService
         return $this->orders->findOrFail($id, $viewer);
     }
 
-    public function update(int $id, array $data): Order
+    public function update(int $id, array $data, User $user): Order
     {
         DB::beginTransaction();
 
@@ -65,6 +78,8 @@ class OrderService
                 throw new ConflictHttpException('The customer cannot be changed because alerts for this order have already been sent to the current customer.');
             }
 
+            $this->updateItems($order, $data['items'] ?? [], $data['removed_item_ids'] ?? [], $user);
+            unset($data['items'], $data['removed_item_ids']);
             $order = $this->orders->updateLockedOrder($order, $data);
             DB::commit();
 
@@ -76,8 +91,42 @@ class OrderService
         }
     }
 
+    private function updateItems(Order $order, array $items, array $removedIds, User $user): void
+    {
+        if ($removedIds !== [] && ! in_array('operations.delete', $user->permissions(), true)) {
+            throw new AuthorizationException('You do not have permission to remove order lines.');
+        }
+
+        $existingIds = array_merge(array_column($items, 'id'), $removedIds);
+        if ($existingIds !== [] && $this->orders->countMatchingItems($order, $existingIds) !== count($existingIds)) {
+            throw ValidationException::withMessages(['items' => 'Select distinct lines belonging to this order.']);
+        }
+
+        $this->orders->applyItemChanges($order, $items, $removedIds);
+        if (! $this->orders->hasItems($order)) {
+            throw new ConflictHttpException('An order must contain at least one medication.');
+        }
+        if ($existingIds !== [] && $this->orders->hasAlertWithoutMedication($order)) {
+            throw new ConflictHttpException('Medications with sent alerts must stay on this order.');
+        }
+    }
+
     public function delete(int $id): void
     {
-        $this->orders->delete($id);
+        DB::beginTransaction();
+
+        try {
+            $order = $this->orders->lockForUpdate($id);
+            if ($this->orders->hasAlerts($order)) {
+                throw new ConflictHttpException('This order cannot be deleted because it has recorded alerts.');
+            }
+
+            $this->orders->delete($order);
+            DB::commit();
+        } catch (Throwable $exception) {
+            DB::rollBack();
+
+            throw $exception;
+        }
     }
 }

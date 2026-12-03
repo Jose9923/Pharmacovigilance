@@ -8,6 +8,8 @@ use App\Http\Requests\OrderIndexRequest;
 use App\Http\Requests\OrderRequest;
 use App\Http\Requests\PatchOrderRequest;
 use App\Http\Requests\ResourceIdRequest;
+use App\Http\Requests\StoreOrderRequest;
+use App\Models\User;
 use App\Services\OrderService;
 use Illuminate\Http\JsonResponse;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
@@ -41,7 +43,7 @@ class OrderController extends Controller
         }
     }
 
-    public function store(OrderRequest $request, OrderService $service): JsonResponse
+    public function store(StoreOrderRequest $request, OrderService $service): JsonResponse
     {
         try {
             $order = $service->create($request->validated());
@@ -65,18 +67,18 @@ class OrderController extends Controller
 
     public function update(ResourceIdRequest $resource, OrderRequest $request, OrderService $service): JsonResponse
     {
-        return $this->updateOrder((int) $resource->validated('id'), $request->validated(), $service);
+        return $this->updateOrder((int) $resource->validated('id'), $request->validated(), $request->user(), $service);
     }
 
     public function patch(ResourceIdRequest $resource, PatchOrderRequest $request, OrderService $service): JsonResponse
     {
-        return $this->updateOrder((int) $resource->validated('id'), $request->validated(), $service);
+        return $this->updateOrder((int) $resource->validated('id'), $request->validated(), $request->user(), $service);
     }
 
-    private function updateOrder(int $id, array $data, OrderService $service): JsonResponse
+    private function updateOrder(int $id, array $data, User $user, OrderService $service): JsonResponse
     {
         try {
-            $order = $service->update($id, $data);
+            $order = $service->update($id, $data, $user);
 
             return ApiResponse::success($order, 'Order updated');
         } catch (Throwable $exception) {

@@ -3,6 +3,7 @@
 namespace App\Repositories;
 
 use App\Models\Order;
+use App\Models\OrderItem;
 use App\Models\User;
 use App\Services\PurchaseDateRange;
 use Illuminate\Database\Eloquent\Builder;
@@ -13,7 +14,14 @@ class OrderRepository
 {
     public function create(array $data): Order
     {
-        return Order::query()->create($data);
+        $order = Order::query()->create([
+            'customer_id' => $data['customer_id'],
+            'purchase_date' => $data['purchase_date'],
+        ]);
+
+        $order->medications()->attach($data['medication_ids']);
+
+        return $order;
     }
 
     public function paginate(array $filters, ?PurchaseDateRange $range, User $viewer): LengthAwarePaginator
@@ -84,6 +92,42 @@ class OrderRepository
         return $order;
     }
 
+    public function countMatchingItems(Order $order, array $itemIds): int
+    {
+        return $order->items()->whereIn('id', $itemIds)->count();
+    }
+
+    public function applyItemChanges(Order $order, array $items, array $removedIds): void
+    {
+        $newMedications = [];
+        foreach ($items as $item) {
+            if (isset($item['id'])) {
+                $order->items()->where('id', $item['id'])->update(['medication_id' => $item['medication_id']]);
+            } else {
+                $newMedications[] = $item['medication_id'];
+            }
+        }
+
+        if ($newMedications !== []) {
+            $order->medications()->attach($newMedications);
+        }
+        if ($removedIds !== []) {
+            $order->items()->whereIn('id', $removedIds)->delete();
+        }
+    }
+
+    public function hasItems(Order $order): bool
+    {
+        return $order->items()->exists();
+    }
+
+    public function hasAlertWithoutMedication(Order $order): bool
+    {
+        $remainingMedications = OrderItem::where('order_id', $order->id)->select('medication_id');
+
+        return $order->alerts()->whereNotIn('medication_id', $remainingMedications)->exists();
+    }
+
     public function findOrFail(int $id, User $viewer): Order
     {
         return $this->visibleTo($viewer)->with(['customer:id,name,email,phone', 'medications'])->findOrFail($id);
@@ -97,8 +141,9 @@ class OrderRepository
         return $order;
     }
 
-    public function delete(int $id): void
+    public function delete(Order $order): void
     {
-        Order::query()->findOrFail($id)->delete();
+        $order->items()->delete();
+        $order->delete();
     }
 }

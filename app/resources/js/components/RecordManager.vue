@@ -114,7 +114,7 @@ function saved(row) {
         emit('session-changed');
         return;
     }
-    notice.value = 'Saved ' + definition.value.label + ' #' + row.id + '.';
+    notice.value = 'Saved ' + (row.username ?? row.name) + '.';
     loadList(requestedPage);
 }
 
@@ -131,7 +131,7 @@ async function removeRecord() {
             emit('session-changed');
             return;
         }
-        notice.value = 'Deleted ' + definition.value.label + ' #' + current.row.id + '.';
+        notice.value = 'Deleted ' + (current.row.username ?? current.row.name) + '.';
         loadList(requestedPage);
     } catch (cause) {
         current.error = cause.message || 'Could not delete the record.';
@@ -179,9 +179,9 @@ onBeforeUnmount(() => {
                         <td v-for="(label, key) in definition.columns" :key="key" :data-label="label">{{ displayField(key, row[key]) }}</td>
                         <td data-label="Actions" class="column-actions">
                             <div class="action-group">
-                                <BaseButton action="view" :title="'View ' + definition.label + ' #' + row.id" @click="openDialog('view', row)" />
-                                <BaseButton v-if="canWrite && !protectedUser(row)" action="edit" :title="'Edit ' + definition.label + ' #' + row.id" @click="openDialog('edit', row)" />
-                                <BaseButton v-if="canDelete && !protectedUser(row)" action="delete" :title="'Delete ' + definition.label + ' #' + row.id" @click="openDialog('delete', row)" />
+                                <BaseButton action="view" :title="'View ' + (row.username ?? row.name)" @click="openDialog('view', row)" />
+                                <BaseButton v-if="canWrite && !protectedUser(row)" action="edit" :title="'Edit ' + (row.username ?? row.name)" @click="openDialog('edit', row)" />
+                                <BaseButton v-if="canDelete && !protectedUser(row)" action="delete" :title="'Delete ' + (row.username ?? row.name)" @click="openDialog('delete', row)" />
                             </div>
                         </td>
                     </tr>
@@ -195,16 +195,15 @@ onBeforeUnmount(() => {
         <RecordForm v-if="dialog?.mode === 'create' || dialog?.mode === 'edit'" :resource="resource" :label="definition.label"
             :record="dialog.row" :session="session" @close="closeDialog" @saved="saved" />
 
-        <BaseDialog v-if="dialog?.mode === 'view'" :icon="icon" :title="'Details for ' + definition.label + ' #' + dialog.row.id" @close="closeDialog">
+        <BaseDialog v-if="dialog?.mode === 'view'" :icon="icon" :title="'Details for ' + (dialog.row.username ?? dialog.row.name)" @close="closeDialog">
             <p v-if="dialog.busy" role="status">Loading details…</p>
             <p v-else-if="dialog.error" class="notice notice--error" role="alert">{{ dialog.error }}</p>
             <dl v-else-if="dialog.detail" class="detail-list-grid">
-                <div><dt>ID</dt><dd>{{ dialog.detail.id }}</dd></div>
                 <div v-for="(label, key) in definition.columns" :key="key">
                     <dt>{{ label }}</dt><dd>{{ displayField(key, dialog.detail[key]) }}</dd>
                 </div>
                 <div v-if="resource === 'users' && dialog.detail.role === 'cliente'">
-                    <dt>Linked customer</dt><dd>{{ dialog.detail.customer_id ? '#' + dialog.detail.customer_id : 'Not linked' }}</dd>
+                    <dt>Linked customer</dt><dd>{{ dialog.detail.customer?.name ?? 'Not linked' }}</dd>
                 </div>
             </dl>
             <template #actions>
@@ -214,7 +213,7 @@ onBeforeUnmount(() => {
         </BaseDialog>
 
         <BaseDialog v-if="dialog?.mode === 'delete'" :icon="icon" :title="'Delete ' + definition.label" :busy="dialog.busy" @close="closeDialog">
-            <p>Delete {{ definition.label }} <strong>{{ dialog.row.username ?? dialog.row.name }}</strong> (#{{ dialog.row.id }})?</p>
+            <p>Delete {{ definition.label }} <strong>{{ dialog.row.username ?? dialog.row.name }}</strong>?</p>
             <p v-if="dialog.error" class="notice notice--error" role="alert">{{ dialog.error }}</p>
             <template #actions>
                 <BaseButton action="cancel" title="Cancel deletion" :disabled="dialog.busy" @click="closeDialog" />

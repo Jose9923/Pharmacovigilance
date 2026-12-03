@@ -136,13 +136,15 @@ class RolePermissionsTest extends TestCase
             ->assertCreated()->json('data.id');
         $medicationId = $this->postJson('/api/medications', ['name' => 'Medicamento', 'lot_number' => 'A-101'])
             ->assertCreated()->json('data.id');
-        $orderId = $this->postJson('/api/orders', ['customer_id' => $customerId, 'purchase_date' => date('Y-m-d')])
+        $orderId = $this->postJson('/api/orders', [
+            'customer_id' => $customerId, 'purchase_date' => date('Y-m-d'), 'medication_ids' => [$medicationId],
+        ])
             ->assertCreated()->json('data.id');
         $itemId = $this->postJson('/api/order-items', ['order_id' => $orderId, 'medication_id' => $medicationId])
             ->assertCreated()->json('data.id');
         $this->getJson('/api/orders/'.$orderId)->assertOk()
             ->assertJsonPath('data.medications.0.id', $medicationId)
-            ->assertJsonPath('data.medications.0.pivot.id', $itemId);
+            ->assertJsonPath('data.medications.1.pivot.id', $itemId);
         $this->postJson('/api/alerts/send', ['lot' => 'A-101', 'order_ids' => [$orderId]])
             ->assertOk()->assertJsonPath('data.sent_customers', 1);
         $this->assertDatabaseHas('alerts', ['order_id' => $orderId, 'user_id' => $operator->id]);

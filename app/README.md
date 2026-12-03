@@ -26,7 +26,7 @@ Para ver los correos, abre tu sandbox de Mailtrap y copia sus credenciales SMTP 
 
 Para probarlo en el navegador, abre [Pharmacovigilance](http://localhost:8083/pharmacovigilance/login). Entra con el usuario `operador` y la contraseña de demostración `password`. La pantalla carga los últimos 30 días del lote `951357`. Desde la tabla puedes ver el pedido o el comprador, exportar los resultados y confirmar el envío de una alerta.
 
-El menú incluye las bandejas **Customers**, **Medications**, **Orders** y **Users**. Cada bandeja tiene un formulario de creación y acciones para ver, editar y eliminar registros según los permisos de la cuenta. En **Orders**, guarda primero el cliente y la fecha de compra. Desde el detalle puedes agregar o quitar medicamentos.
+El menú incluye las bandejas **Customers**, **Medications**, **Orders** y **Users**. Cada bandeja tiene un formulario de creación y acciones para ver, editar y eliminar registros según los permisos de la cuenta. En **Orders**, elige el cliente, la fecha y al menos un medicamento por nombre y lote. **View** muestra los datos del pedido. Desde **Edit** puedes agregar o cambiar medicamentos y, con permiso de eliminación, quitar líneas. El pedido debe conservar al menos una línea.
 
 Las tres cuentas de demostración usan la contraseña inicial `password`. Al entrar como `cliente` se abre **My orders**, con las compras de Ana Maria. Desde allí puedes abrir un pedido o descargar todos sus pedidos en CSV. El `operador` gestiona clientes, medicamentos y pedidos y puede enviar alertas. El `administrador` tiene además acceso a **Users** y a las acciones de eliminación.
 

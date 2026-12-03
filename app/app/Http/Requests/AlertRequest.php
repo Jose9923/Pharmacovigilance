@@ -17,6 +17,7 @@ class AlertRequest extends FormRequest
             'order_id' => ['bail', 'required', 'integer', 'numeric', 'min:1', 'exists:orders,id'],
             'medication_id' => ['bail', 'required', 'integer', 'numeric', 'min:1', 'exists:medications,id'],
             'sent_at' => ['bail', 'required', 'date', 'before_or_equal:now'],
+            'channel' => ['sometimes', 'bail', 'required', 'string', 'in:email,sms'],
         ];
     }
 
@@ -36,6 +37,9 @@ class AlertRequest extends FormRequest
             'sent_at.required' => 'La fecha de envío es obligatoria.',
             'sent_at.date' => 'La fecha de envío debe ser una fecha válida.',
             'sent_at.before_or_equal' => 'La fecha de envío debe ser anterior o igual al momento actual.',
+            'channel.required' => 'Indica el canal de envío.',
+            'channel.string' => 'El canal de envío debe ser texto.',
+            'channel.in' => 'El canal de envío debe ser email o sms.',
         ];
     }
 }

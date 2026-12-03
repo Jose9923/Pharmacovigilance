@@ -1,6 +1,6 @@
 # Entorno Docker local de Pharmacovigilance Alert System
 
-Esta configuración añade PHP-FPM, Composer, Nginx, MySQL, Node y Mailpit a una aplicación Laravel existente. Usa un Dockerfile propio y Docker Compose. Es una configuración de desarrollo local.
+Esta configuración añade PHP-FPM, Composer, Nginx, MySQL y Node a una aplicación Laravel existente. Los correos de prueba se reciben en Mailtrap Sandbox.
 
 Los archivos se copian a la raíz de la aplicación, donde están `artisan`, `composer.json` y `package.json`. Este paquete no contiene la aplicación Laravel ni implementa sus módulos.
 
@@ -99,7 +99,7 @@ docker compose up -d
 docker compose ps
 ```
 
-Se inician `app`, `web`, `mysql` y `mailpit`. Node está bajo el perfil `tools` y se ejecuta por comando, por lo que no tiene que permanecer encendido. MySQL debe aparecer saludable: el healthcheck comprueba una consulta real con el usuario de la aplicación.
+Se inician `app`, `web` y `mysql`. Node está bajo el perfil `tools` y se ejecuta por comando. MySQL debe aparecer saludable antes de ejecutar las migraciones.
 
 Limpiar la configuración anterior:
 
@@ -144,6 +144,22 @@ Usa el JWT de un administrador para consultar y modificar los permisos desde la 
 
 Por ejemplo, enviar `{"permissions":["operations.read","alerts.send"]}` a `PUT /api/roles/operador/permissions` permite consultar datos y enviar alertas. Enviar `{"permissions":[]}` retira todos sus permisos.
 
+### Enviar alertas por correo y SMS
+
+Con el permiso `alerts.send`, llama a `POST /api/alerts/send` con un lote y los pedidos afectados. Omite `channels` para enviar únicamente correo o selecciona los canales de forma explícita.
+
+```json
+{"lot":"951357","order_ids":[1],"channels":["email","sms"],"subject":"Aviso sobre el lote 951357","body":"Comuníquese con la farmacia por el lote 951357 de su compra."}
+```
+
+`subject` y `body` son opcionales y solo afectan al correo. Puedes pasar cualquiera de los dos. Si omites `subject`, el asunto será «Alerta de farmacovigilancia». Si omites `body`, la plantilla incluye el cliente, el lote y los medicamentos de su compra. Un cuerpo personalizado se envía como texto y admite saltos de línea.
+
+Para correo, usa `MAIL_MAILER=smtp`, `MAIL_HOST=sandbox.smtp.mailtrap.io` y `MAIL_PORT=2525` en el `.env`. Rellena `MAIL_USERNAME` y `MAIL_PASSWORD` con las credenciales SMTP de tu sandbox. Mailtrap captura allí los mensajes de prueba.
+
+Para SMS, configura `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN` y `TWILIO_FROM` con una cuenta y un remitente habilitados en Twilio. El teléfono del cliente debe incluir el prefijo internacional. Si la configuración está en caché, ejecuta `docker compose exec app php artisan config:clear`.
+
+La respuesta incluye `deliveries` con el cliente, el canal y el resultado de cada intento. `sent` indica que el proveedor aceptó el mensaje. `already_sent` indica que las compras ya tenían registro para ese canal. Un `207` indica un envío parcial. Puedes repetir la selección para procesar los canales pendientes. Si falla la conexión después de enviar el mensaje, revisa el historial del proveedor antes de reintentar.
+
 ## 6. Instalar y compilar el frontend
 
 Si existe `package-lock.json`:
@@ -179,13 +195,10 @@ Para trabajar inicialmente con recursos compilados, repetir `npm run build` al c
 | Servicio | Dirección |
 | --- | --- |
 | Aplicación | http://localhost:8080 |
-| Mailpit | http://localhost:8025 |
 | MySQL desde HeidiSQL/DBeaver | Host `127.0.0.1`, puerto `3307` |
 | MySQL desde Laravel | Host `mysql`, puerto `3306` |
 
 MySQL usa la base `pharmacovigilance`, el usuario `pharma` y la contraseña local indicada en `.env`. Los servicios publicados se limitan a la interfaz local `127.0.0.1`.
-
-Mailpit captura los correos de prueba y los muestra en su interfaz; no los entrega a compradores reales. El SMTP dentro de Docker utiliza `mailpit:1025`. Cuando se requiera entrega real, configurar un proveedor SMTP autorizado.
 
 ## 8. Uso cotidiano
 
@@ -241,7 +254,7 @@ docker compose run --rm --service-ports node npm run dev
 | Variable DB obligatoria ausente | Actualizar `.env` con los valores de `docker/env.local.example`. |
 | Error de PHP o extensiones | Leer `composer check-platform-reqs`, ajustar el Dockerfile y reconstruir. |
 | MySQL no está saludable | Consultar `docker compose logs mysql`; comprobar usuario, contraseña y base. |
-| Puerto ocupado | Cambiar `APP_PORT`, `FORWARD_DB_PORT` o `MAILPIT_PORT` en `.env` y ejecutar `docker compose up -d`. Si cambia APP_PORT, actualizar APP_URL. |
+| Puerto ocupado | Cambiar `APP_PORT` o `FORWARD_DB_PORT` en `.env` y ejecutar `docker compose up -d`. Si cambia APP_PORT, actualizar APP_URL. |
 | Permiso denegado al escribir | Verificar APP_UID/APP_GID y permisos de `storage` y `bootstrap/cache`. No aplicar chmod 777. |
 | Manifest de Vite ausente | Instalar dependencias con Node y ejecutar `npm run build`. |
 | Error 502 | Consultar `docker compose logs app web`; PHP-FPM debe estar activo. Si se recreó app con una IP nueva, reiniciar web. |
@@ -266,4 +279,4 @@ Después de clonar, copiar `.env.example` a `.env`, comprobar sus valores y repe
 - Orden de inicio en Compose: https://docs.docker.com/compose/how-tos/startup-order/
 - Perfiles de Compose: https://docs.docker.com/compose/how-tos/profiles/
 - Requisitos y Nginx en Laravel: https://laravel.com/docs/13.x/deployment
-- Mailpit en Docker: https://mailpit.axllent.org/docs/install/docker/
+- [Integración SMTP de Mailtrap Sandbox](https://docs.mailtrap.io/email-sandbox/setup/sandbox-smtp-integration)

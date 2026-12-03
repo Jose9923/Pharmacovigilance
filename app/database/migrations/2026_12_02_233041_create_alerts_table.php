@@ -31,7 +31,9 @@ return new class extends Migration
                 ->on('medications')
                 ->onDelete('restrict');
 
+            $table->enum('channel', ['email', 'sms'])->default('email');
             $table->timestamp('sent_at');
+            $table->unique(['channel', 'order_id', 'medication_id'], 'alerts_channel_order_medication_unique');
 
             $table->timestamps();
         });

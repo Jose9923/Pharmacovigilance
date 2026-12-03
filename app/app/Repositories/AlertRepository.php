@@ -64,11 +64,12 @@ class AlertRepository
         return $medications->orderBy('id')->sharedLock()->get(['id']);
     }
 
-    public function alreadyRecorded(int $orderId, int $medicationId, ?int $exceptId): bool
+    public function alreadyRecorded(int $orderId, int $medicationId, ?int $exceptId, string $channel): bool
     {
         $alerts = Alert::query()
             ->where('order_id', $orderId)
-            ->where('medication_id', $medicationId);
+            ->where('medication_id', $medicationId)
+            ->where('channel', $channel);
 
         if ($exceptId !== null) {
             $alerts->where('id', '!=', $exceptId);
@@ -90,22 +91,22 @@ class AlertRepository
         return Customer::query()->lockForUpdate()->findOrFail($customerId);
     }
 
-    public function pendingPurchases(int $customerId, string $lot, array $orderIds): Collection
+    public function pendingPurchases(int $customerId, string $lot, array $orderIds, string $channel): Collection
     {
         return $this->purchasesForLot($lot, $orderIds)
             ->where('orders.customer_id', $customerId)
-            ->whereNotExists(function (Builder $query) {
+            ->whereNotExists(function (Builder $query) use ($channel) {
                 $query->selectRaw('1')->from('alerts')
-                    ->whereColumn('alerts.customer_id', 'orders.customer_id')
                     ->whereColumn('alerts.order_id', 'orders.id')
-                    ->whereColumn('alerts.medication_id', 'medications.id');
+                    ->whereColumn('alerts.medication_id', 'medications.id')
+                    ->where('alerts.channel', $channel);
             })
             ->select('orders.id as order_id', 'medications.id as medication_id', 'medications.name')
             ->distinct()
             ->get();
     }
 
-    public function recordSent(int $actorId, int $customerId, Collection $purchases): void
+    public function recordSent(int $actorId, int $customerId, Collection $purchases, string $channel): void
     {
         $sentAt = now();
         $rows = [];
@@ -116,6 +117,7 @@ class AlertRepository
                 'customer_id' => $customerId,
                 'order_id' => $purchase->order_id,
                 'medication_id' => $purchase->medication_id,
+                'channel' => $channel,
                 'sent_at' => $sentAt,
                 'created_at' => $sentAt,
                 'updated_at' => $sentAt,

@@ -14,7 +14,12 @@ class Alert extends Model
         'customer_id',
         'order_id',
         'medication_id',
+        'channel',
         'sent_at',
+    ];
+
+    protected $attributes = [
+        'channel' => 'email',
     ];
 
     protected function casts(): array

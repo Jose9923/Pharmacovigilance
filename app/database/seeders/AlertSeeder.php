@@ -21,6 +21,7 @@ class AlertSeeder extends Seeder
             'customer_id' => $order->customer_id,
             'order_id' => $order->id,
             'medication_id' => $medication->id,
+            'channel' => 'email',
         ], [
             'user_id' => $operator->id,
             'sent_at' => $sentAt,

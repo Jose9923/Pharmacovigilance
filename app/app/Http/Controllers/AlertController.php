@@ -82,9 +82,28 @@ class AlertController extends Controller
                 $request->user()->id,
                 $data['lot'],
                 array_map('intval', $data['order_ids']),
+                $data['channels'] ?? ['email'],
+                $data['subject'] ?? null,
+                $data['body'] ?? null,
             );
 
-            return ApiResponse::success($result, 'Solicitud de alerta procesada');
+            if ($result['failed_customers'] === 0) {
+                return ApiResponse::success($result, 'Solicitud de alerta procesada');
+            }
+
+            if ($result['sent_customers'] > 0) {
+                return ApiResponse::success($result, 'Alerta procesada parcialmente. Revisa el resultado de cada canal.', 207);
+            }
+
+            $statuses = array_column($result['deliveries'], 'status');
+            if (in_array('failed', $statuses, true)) {
+                return ApiResponse::error('El proveedor no confirmó el envío de la alerta', 502, $result);
+            }
+            if (in_array('not_configured', $statuses, true)) {
+                return ApiResponse::error('Falta configurar el proveedor de SMS', 503, $result);
+            }
+
+            return ApiResponse::error('El envío por SMS requiere un teléfono con prefijo internacional', 422, $result);
         } catch (Throwable $exception) {
             return $this->crudError($exception, notFoundMessage: 'Cliente no encontrado');
         }

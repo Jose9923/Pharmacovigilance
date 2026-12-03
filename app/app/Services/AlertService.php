@@ -2,20 +2,22 @@
 
 namespace App\Services;
 
+use App\Exceptions\AlertDeliveryException;
+use App\Mail\MessageMail;
 use App\Models\Alert;
 use App\Repositories\AlertRepository;
 use Illuminate\Database\Eloquent\Collection;
-use Illuminate\Mail\Message;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Validation\ValidationException;
-use RuntimeException;
 use Symfony\Component\HttpKernel\Exception\ConflictHttpException;
+use Symfony\Component\Mailer\Exception\TransportExceptionInterface;
 use Throwable;
 
 class AlertService
 {
-    public function __construct(private readonly AlertRepository $alerts) {}
+    public function __construct(private readonly AlertRepository $alerts, private readonly SmsService $sms) {}
 
     public function all(): Collection
     {
@@ -32,7 +34,7 @@ class AlertService
         DB::beginTransaction();
 
         try {
-            $purchase = $this->purchaseFields($data['order_id'], $data['medication_id']);
+            $purchase = $this->purchaseFields($data['order_id'], $data['medication_id'], $data['channel'] ?? 'email');
 
             $alert = $this->alerts->create($purchase + ['user_id' => $actorId, 'sent_at' => $data['sent_at']]);
             DB::commit();
@@ -54,6 +56,7 @@ class AlertService
             $purchase = $this->purchaseFields(
                 $data['order_id'] ?? $alert->order_id,
                 $data['medication_id'] ?? $alert->medication_id,
+                $data['channel'] ?? $alert->channel,
                 $id,
             );
 
@@ -73,7 +76,7 @@ class AlertService
         $this->alerts->delete($id);
     }
 
-    private function purchaseFields(int $orderId, int $medicationId, ?int $exceptId = null): array
+    private function purchaseFields(int $orderId, int $medicationId, string $channel, ?int $exceptId = null): array
     {
         $order = $this->alerts->lockOrders([$orderId])->first();
 
@@ -87,15 +90,21 @@ class AlertService
 
         $this->alerts->lockCustomer($order->customer_id);
 
-        if ($this->alerts->alreadyRecorded($orderId, $medicationId, $exceptId)) {
-            throw new ConflictHttpException('Ya existe una alerta para este medicamento en el pedido.');
+        if ($this->alerts->alreadyRecorded($orderId, $medicationId, $exceptId, $channel)) {
+            throw new ConflictHttpException('Ya existe una alerta por ese canal para este medicamento en el pedido.');
         }
 
-        return ['order_id' => $orderId, 'medication_id' => $medicationId, 'customer_id' => $order->customer_id];
+        return ['order_id' => $orderId, 'medication_id' => $medicationId, 'customer_id' => $order->customer_id, 'channel' => $channel];
     }
 
-    public function send(int $actorId, string $lot, array $orderIds): array
-    {
+    public function send(
+        int $actorId,
+        string $lot,
+        array $orderIds,
+        array $channels = ['email'],
+        ?string $subject = null,
+        ?string $body = null,
+    ): array {
         $orders = $this->alerts->ordersForLot($lot, $orderIds);
 
         if ($orders->isEmpty() || $orders->count() !== count($orderIds)) {
@@ -106,18 +115,50 @@ class AlertService
 
         $ordersByCustomer = $orders->groupBy('customer_id');
         $sent = 0;
+        $skipped = 0;
+        $failed = 0;
+        $deliveries = [];
 
         foreach ($ordersByCustomer as $customerId => $customerOrders) {
-            if ($this->notifyCustomer($actorId, $customerId, $lot, $customerOrders->pluck('id')->all())) {
+            $ids = $customerOrders->pluck('id')->all();
+            $statuses = [];
+            foreach ($channels as $channel) {
+                try {
+                    $status = $this->notifyCustomer($actorId, $customerId, $lot, $ids, $channel, $subject, $body);
+                } catch (TransportExceptionInterface|AlertDeliveryException $exception) {
+                    Log::error('El proveedor no confirmó el envío de la alerta', [
+                        'channel' => $channel,
+                        'customer_id' => $customerId,
+                        'exception_type' => $exception::class,
+                    ]);
+                    $status = 'failed';
+                }
+                $statuses[] = $status;
+                $deliveries[] = ['customer_id' => $customerId, 'channel' => $channel, 'status' => $status];
+            }
+
+            if (in_array('sent', $statuses, true)) {
                 $sent++;
+            }
+            if (array_diff($statuses, ['sent', 'already_sent'])) {
+                $failed++;
+            } elseif (! in_array('sent', $statuses, true)) {
+                $skipped++;
             }
         }
 
-        return ['sent_customers' => $sent, 'skipped_customers' => $ordersByCustomer->count() - $sent];
+        return ['sent_customers' => $sent, 'skipped_customers' => $skipped, 'failed_customers' => $failed, 'deliveries' => $deliveries];
     }
 
-    private function notifyCustomer(int $actorId, int $customerId, string $lot, array $orderIds): bool
-    {
+    private function notifyCustomer(
+        int $actorId,
+        int $customerId,
+        string $lot,
+        array $orderIds,
+        string $channel,
+        ?string $subject,
+        ?string $body,
+    ): string {
         DB::beginTransaction();
 
         try {
@@ -130,31 +171,42 @@ class AlertService
                 throw ValidationException::withMessages(['order_ids' => 'La selección de pedidos cambió. Revisa el lote y el cliente.']);
             }
 
-            $purchases = $this->alerts->pendingPurchases($customerId, $lot, $orderIds);
+            $purchases = $this->alerts->pendingPurchases($customerId, $lot, $orderIds, $channel);
 
             if ($purchases->isEmpty()) {
                 DB::commit();
 
-                return false;
+                return 'already_sent';
             }
 
             // La auditoría se confirma únicamente si el transporte acepta el mensaje.
-            $this->alerts->recordSent($actorId, $customerId, $purchases);
-            $names = $purchases->pluck('name')->unique()->implode(', ');
-            $body = "La farmacia ha emitido una alerta sobre el lote {$lot}. En su compra, este lote corresponde a {$names}. "
-                .'Comuníquese con la farmacia para recibir indicaciones sobre ese lote.';
+            $this->alerts->recordSent($actorId, $customerId, $purchases, $channel);
+            if ($channel === 'sms') {
+                $status = $this->sms->send($customer->phone, $lot);
+                if ($status !== 'sent') {
+                    DB::rollBack();
 
-            $receipt = Mail::raw($body, function (Message $message) use ($customer) {
-                $message->to($customer->email, $customer->name)->subject('Alerta de farmacovigilancia');
-            });
+                    return $status;
+                }
+            } else {
+                $subject ??= 'Alerta de farmacovigilancia';
+                $body ??= view('emails.lot-alert-text', [
+                    'customerName' => $customer->name,
+                    'lot' => $lot,
+                    'medicationNames' => $purchases->pluck('name')->unique(),
+                ])->render();
 
-            if ($receipt === null) {
-                throw new RuntimeException('El transporte no aceptó el correo de alerta.');
+                $receipt = Mail::to($customer->email, $customer->name)
+                    ->send(new MessageMail($subject, $body));
+
+                if ($receipt === null) {
+                    throw new AlertDeliveryException('El transporte no aceptó el correo de alerta.');
+                }
             }
 
             DB::commit();
 
-            return true;
+            return 'sent';
         } catch (Throwable $exception) {
             DB::rollBack();
 

@@ -1,0 +1,29 @@
+<?php
+
+namespace Database\Seeders;
+
+use App\Models\Alert;
+use App\Models\Order;
+use App\Models\User;
+use Illuminate\Database\Seeder;
+
+class AlertSeeder extends Seeder
+{
+    public function run(): void
+    {
+        $operator = User::where('username', UserSeeder::USERNAME)->firstOrFail();
+        $order = Order::where(OrderSeeder::orderAttributes('marta@example.test'))->firstOrFail();
+        $medication = $order->medications()->where(MedicationSeeder::OTHER)->firstOrFail();
+        $purchaseTimestamp = strtotime($order->purchase_date->format('Y-m-d H:i:s').' UTC');
+        $sentAt = gmdate('Y-m-d H:i:s', $purchaseTimestamp + 24 * 60 * 60);
+
+        Alert::firstOrCreate([
+            'customer_id' => $order->customer_id,
+            'order_id' => $order->id,
+            'medication_id' => $medication->id,
+        ], [
+            'user_id' => $operator->id,
+            'sent_at' => $sentAt,
+        ]);
+    }
+}

@@ -33,7 +33,9 @@ class Order extends Model
 
     public function medications()
     {
-        return $this->belongsToMany(Medication::class,'order_items')->withTimestamps();
+        return $this->belongsToMany(Medication::class, 'order_items')
+            ->withTimestamps()
+            ->orderBy('order_items.id');
     }
 
     public function alerts()

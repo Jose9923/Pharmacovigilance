@@ -2,9 +2,90 @@
 
 namespace App\Http\Controllers;
 
-use Illuminate\Http\Request;
+use App\Helpers\ApiResponse;
+use App\Http\Requests\MedicationRequest;
+use App\Http\Requests\PatchMedicationRequest;
+use App\Http\Requests\ResourceIdRequest;
+use App\Http\Requests\SearchByLotRequest;
+use App\Services\MedicationService;
+use Illuminate\Http\JsonResponse;
+use Throwable;
 
 class MedicationController extends Controller
 {
-    //
+    public function index(MedicationService $medicationService): JsonResponse
+    {
+        try {
+            $medications = $medicationService->all();
+
+            return ApiResponse::success($medications, 'Medicamentos consultados');
+        } catch (Throwable $exception) {
+            return $this->crudError($exception);
+        }
+    }
+
+    public function store(MedicationRequest $request, MedicationService $medicationService): JsonResponse
+    {
+        try {
+            $medication = $medicationService->create($request->validated());
+
+            return ApiResponse::success($medication, 'Medicamento creado', 201);
+        } catch (Throwable $exception) {
+            return $this->crudError($exception);
+        }
+    }
+
+    public function show(ResourceIdRequest $request, MedicationService $medicationService): JsonResponse
+    {
+        try {
+            $medication = $medicationService->findOrFail((int) $request->validated('id'));
+
+            return ApiResponse::success($medication, 'Medicamento consultado');
+        } catch (Throwable $exception) {
+            return $this->crudError($exception);
+        }
+    }
+
+    public function update(ResourceIdRequest $resource, MedicationRequest $request, MedicationService $medicationService): JsonResponse
+    {
+        return $this->updateMedication((int) $resource->validated('id'), $request->validated(), $medicationService);
+    }
+
+    public function patch(ResourceIdRequest $resource, PatchMedicationRequest $request, MedicationService $medicationService): JsonResponse
+    {
+        return $this->updateMedication((int) $resource->validated('id'), $request->validated(), $medicationService);
+    }
+
+    private function updateMedication(int $id, array $data, MedicationService $medicationService): JsonResponse
+    {
+        try {
+            $medication = $medicationService->update($id, $data);
+
+            return ApiResponse::success($medication, 'Medicamento actualizado');
+        } catch (Throwable $exception) {
+            return $this->crudError($exception);
+        }
+    }
+
+    public function destroy(ResourceIdRequest $request, MedicationService $medicationService): JsonResponse
+    {
+        try {
+            $medicationService->delete((int) $request->validated('id'));
+
+            return ApiResponse::success(null, 'Medicamento eliminado');
+        } catch (Throwable $exception) {
+            return $this->crudError($exception);
+        }
+    }
+
+    public function search(SearchByLotRequest $request, MedicationService $medicationService): JsonResponse
+    {
+        try {
+            $medications = $medicationService->searchByLot($request->validated());
+
+            return ApiResponse::success($medications, 'Búsqueda de medicamentos completada');
+        } catch (Throwable $exception) {
+            return $this->crudError($exception);
+        }
+    }
 }

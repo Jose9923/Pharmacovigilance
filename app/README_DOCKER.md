@@ -113,6 +113,12 @@ Solo si `APP_KEY` está vacía, generar la clave de esta instalación:
 docker compose exec app php artisan key:generate
 ```
 
+Generar la clave de firma de los tokens JWT en el `.env` de esta instalación. Si la clave ya existe, el comando la conserva.
+
+```bash
+docker compose exec app php artisan jwt:secret --always-no --quiet
+```
+
 Ejecutar las migraciones existentes:
 
 ```bash

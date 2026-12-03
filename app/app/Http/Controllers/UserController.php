@@ -9,6 +9,7 @@ use App\Http\Requests\ResourceIdRequest;
 use App\Http\Requests\UserRequest;
 use App\Services\UserService;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
 use Throwable;
 
 class UserController extends Controller
@@ -81,9 +82,22 @@ class UserController extends Controller
     public function login(LoginRequest $request, UserService $userService): JsonResponse
     {
         try {
-            $user = $userService->login($request->validated());
+            $data = $userService->login($request->validated());
 
-            return ApiResponse::success($user, 'Sesión iniciada');
+            return ApiResponse::success($data, 'Sesión iniciada')
+                ->header('Cache-Control', 'no-store');
+        } catch (Throwable $exception) {
+            return $this->crudError($exception);
+        }
+    }
+
+    public function refresh(Request $request, UserService $userService): JsonResponse
+    {
+        try {
+            $data = $userService->refresh($request->bearerToken());
+
+            return ApiResponse::success($data, 'Token renovado')
+                ->header('Cache-Control', 'no-store');
         } catch (Throwable $exception) {
             return $this->crudError($exception);
         }

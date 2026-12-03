@@ -10,6 +10,10 @@ use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Validation\ValidationException;
+use PHPOpenSourceSaver\JWTAuth\Exceptions\InvalidClaimException;
+use PHPOpenSourceSaver\JWTAuth\Exceptions\TokenExpiredException;
+use PHPOpenSourceSaver\JWTAuth\Exceptions\TokenInvalidException;
+use PHPOpenSourceSaver\JWTAuth\Exceptions\UserNotDefinedException;
 use Symfony\Component\HttpKernel\Exception\ConflictHttpException;
 use Throwable;
 
@@ -19,6 +23,12 @@ abstract class Controller
     {
         if ($exception instanceof AuthenticationException) {
             return ApiResponse::error('Credenciales no válidas', 401);
+        }
+
+        if ($exception instanceof TokenInvalidException || $exception instanceof TokenExpiredException
+            || $exception instanceof InvalidClaimException || $exception instanceof UserNotDefinedException) {
+            return ApiResponse::error('El token no se puede renovar', 401)
+                ->header('WWW-Authenticate', 'Bearer');
         }
 
         if ($exception instanceof ModelNotFoundException) {

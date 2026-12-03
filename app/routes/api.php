@@ -9,8 +9,9 @@ use App\Http\Controllers\UserController;
 use Illuminate\Support\Facades\Route;
 
 Route::post('login', [UserController::class, 'login'])->name('login');
+Route::post('refresh', [UserController::class, 'refresh'])->name('refresh');
 
-Route::middleware('auth:web')->group(function () {
+Route::middleware('auth:api')->group(function () {
     Route::get('medications/search', [MedicationController::class, 'search']);
     Route::post('alerts/send', [AlertController::class, 'send']);
 

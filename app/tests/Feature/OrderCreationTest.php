@@ -13,7 +13,11 @@ class OrderCreationTest extends TestCase
 {
     use RefreshDatabase;
 
-    private array $order;
+    private array $orderData;
+
+    private Medication $aspirin;
+
+    private Medication $ibuprofen;
 
     protected function beforeRefreshingDatabase(): void
     {
@@ -30,63 +34,69 @@ class OrderCreationTest extends TestCase
         parent::setUp();
         $operator = User::create(['username' => 'operator', 'password' => 'test-password', 'role' => 'operador']);
         $this->actingAs($operator, 'api');
-        $customer = Customer::create(['name' => 'Customer', 'email' => 'buyer@example.test']);
-        $this->order = ['customer_id' => $customer->id, 'purchase_date' => '2024-04-01 10:00:00'];
+        $customer = Customer::create(['name' => 'Alex Rivera', 'email' => 'alex@example.test']);
+        $this->orderData = ['customer_id' => $customer->id, 'purchase_date' => '2024-04-01 10:00:00'];
+        $this->aspirin = Medication::create(['name' => 'Aspirin', 'lot_number' => 'ASP-104']);
+        $this->ibuprofen = Medication::create(['name' => 'Ibuprofen', 'lot_number' => 'IBU-205']);
     }
 
-    public function test_operator_creates_separate_lines_for_each_medication_and_the_order_is_searchable_by_lot(): void
+    public function test_repeated_medications_get_separate_lines(): void
     {
-        $first = Medication::create(['name' => 'First medication', 'lot_number' => 'LOT-A']);
-        $second = Medication::create(['name' => 'Second medication', 'lot_number' => 'LOT-B']);
-        $ids = [$first->id, $second->id, $first->id];
-        $id = $this->postJson('/api/orders', [...$this->order, 'medication_ids' => $ids])
-            ->assertCreated()->json('data.id');
+        $medicationIds = [$this->aspirin->id, $this->ibuprofen->id, $this->aspirin->id];
+        $orderId = $this->postJson('/api/orders', [...$this->orderData, 'medication_ids' => $medicationIds])
+            ->assertCreated()
+            ->json('data.id');
 
-        $medications = $this->getJson('/api/orders/'.$id)->assertOk()->assertJsonCount(3, 'data.medications')
-            ->json('data.medications');
-        $this->assertSame($ids, array_column($medications, 'id'));
-        $lineIds = array_column(array_column($medications, 'pivot'), 'id');
-        $this->assertCount(3, array_unique($lineIds));
-        foreach ($lineIds as $index => $lineId) {
-            $this->assertDatabaseHas('order_items', ['id' => $lineId, 'order_id' => $id, 'medication_id' => $ids[$index]]);
-        }
+        $lines = DB::table('order_items')->where('order_id', $orderId)->orderBy('id')->get();
+        $this->assertSame($medicationIds, $lines->pluck('medication_id')->all());
 
-        foreach ([$first->lot_number, $second->lot_number] as $lot) {
-            $this->getJson('/api/orders?lot='.$lot.'&start_date=2024-04-01&end_date=2024-04-01')->assertOk()
-                ->assertJsonPath('pagination.total', 1)->assertJsonCount(1, 'data')->assertJsonPath('data.0.id', $id);
+        $detail = $this->getJson("/api/orders/$orderId")
+            ->assertOk()
+            ->assertJsonCount(3, 'data.medications');
+        foreach ($lines as $index => $line) {
+            $detail->assertJsonPath("data.medications.$index.id", $line->medication_id);
+            $detail->assertJsonPath("data.medications.$index.pivot.id", $line->id);
         }
     }
 
-    public function test_invalid_medication_ids_do_not_leave_an_order_or_any_lines(): void
+    public function test_either_lot_finds_the_order_once(): void
     {
-        $valid = Medication::create(['name' => 'Medication', 'lot_number' => 'LOT-A']);
-        $invalidLists = [
-            ['not-a-list', 'medication_ids'],
-            [['first' => $valid->id], 'medication_ids'],
-            [[$valid->id, $valid->id + 100], 'medication_ids.1'],
-            [[$valid->id, ['medication_id' => $valid->id]], 'medication_ids.1'],
-        ];
+        $orderId = $this->postJson('/api/orders', [
+            ...$this->orderData,
+            'medication_ids' => [$this->aspirin->id, $this->ibuprofen->id, $this->aspirin->id],
+        ])->assertCreated()->json('data.id');
 
-        foreach ($invalidLists as [$invalid, $field]) {
-            $this->postJson('/api/orders', [...$this->order, 'medication_ids' => $invalid])
-                ->assertUnprocessable()->assertJsonValidationErrors($field);
-            $this->assertDatabaseCount('orders', 0);
-            $this->assertDatabaseCount('order_items', 0);
+        foreach (['ASP-104', 'IBU-205'] as $lot) {
+            $this->getJson("/api/orders?lot=$lot&start_date=2024-04-01&end_date=2024-04-01")
+                ->assertOk()
+                ->assertJsonPath('pagination.total', 1)
+                ->assertJsonCount(1, 'data')
+                ->assertJsonPath('data.0.id', $orderId);
         }
     }
 
-    public function test_creation_requires_at_least_one_medication(): void
+    public function test_medication_ids_must_be_a_list(): void
     {
-        $this->postJson('/api/orders', $this->order)->assertUnprocessable()->assertJsonValidationErrors('medication_ids');
-        $this->postJson('/api/orders', [...$this->order, 'medication_ids' => []])
-            ->assertUnprocessable()->assertJsonValidationErrors('medication_ids');
-        $this->assertDatabaseCount('orders', 0);
-        $this->assertDatabaseCount('order_items', 0);
+        $this->assertInvalidOrder(['medication_ids' => 'Aspirin'], 'medication_ids');
+        $this->assertInvalidOrder(['medication_ids' => ['aspirin' => $this->aspirin->id]], 'medication_ids');
     }
 
-    public function test_database_failure_on_the_second_line_rolls_back_the_order_and_first_line(): void
+    public function test_each_line_needs_a_valid_medication_id(): void
     {
-        $medication = Medication::create(['name' => 'Medication', 'lot_number' => 'LOT-A']);
+        $this->assertInvalidOrder(['medication_ids' => [$this->aspirin->id, 9999]], 'medication_ids.1');
+        $this->assertInvalidOrder([
+            'medication_ids' => [$this->aspirin->id, ['medication_id' => $this->ibuprofen->id]],
+        ], 'medication_ids.1');
+    }
+
+    public function test_an_order_needs_at_least_one_medication(): void
+    {
+        $this->assertInvalidOrder([], 'medication_ids');
+        $this->assertInvalidOrder(['medication_ids' => []], 'medication_ids');
+    }
+
+    public function test_a_failed_second_line_rolls_back_the_order(): void
+    {
         DB::unprepared(<<<'SQL'
             CREATE TRIGGER reject_second_line BEFORE INSERT ON order_items
             WHEN EXISTS (SELECT 1 FROM order_items WHERE order_id = NEW.order_id)
@@ -95,11 +105,25 @@ class OrderCreationTest extends TestCase
             END;
             SQL);
 
-        $this->postJson('/api/orders', [...$this->order, 'medication_ids' => [$medication->id, $medication->id]])
-            ->assertConflict();
+        $this->postJson('/api/orders', [
+            ...$this->orderData,
+            'medication_ids' => [$this->aspirin->id, $this->ibuprofen->id],
+        ])->assertConflict();
         $this->assertDatabaseCount('orders', 0);
         $this->assertDatabaseCount('order_items', 0);
-        $this->postJson('/api/orders', [...$this->order, 'medication_ids' => [$medication->id]])->assertCreated();
+
+        $this->postJson('/api/orders', [...$this->orderData, 'medication_ids' => [$this->aspirin->id]])
+            ->assertCreated();
+        $this->assertDatabaseCount('orders', 1);
         $this->assertDatabaseCount('order_items', 1);
+    }
+
+    private function assertInvalidOrder(array $input, string $field): void
+    {
+        $this->postJson('/api/orders', [...$this->orderData, ...$input])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors($field);
+        $this->assertDatabaseCount('orders', 0);
+        $this->assertDatabaseCount('order_items', 0);
     }
 }

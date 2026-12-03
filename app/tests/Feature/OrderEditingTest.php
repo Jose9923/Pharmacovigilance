@@ -41,41 +41,71 @@ class OrderEditingTest extends TestCase
         $this->second = Medication::create(['name' => 'Second medication', 'lot_number' => 'LOT-B']);
     }
 
-    public function test_operator_can_change_and_add_lines_but_cannot_delete_a_persisted_line(): void
+    public function test_operator_can_edit_and_add_lines(): void
     {
         $operator = User::create(['username' => 'operator', 'password' => 'test-password', 'role' => 'operador']);
         $this->actingAs($operator, 'api');
         $order = $this->orderWith($this->first, $this->first);
         [$changed, $untouched] = $order->items()->orderBy('id')->pluck('id')->all();
         $url = '/api/orders/'.$order->id;
-        $changes = [
+        $this->patchJson($url, [
             'purchase_date' => '2024-04-02 15:00:00',
             'items' => [
                 ['id' => $changed, 'medication_id' => $this->second->id],
                 ['medication_id' => $this->second->id],
             ],
-        ];
+        ])->assertOk();
 
-        $this->patchJson($url, [...$changes, 'removed_item_ids' => [$untouched]])->assertForbidden();
-        $this->assertSame([$this->first->id, $this->first->id], $order->items()->orderBy('id')->pluck('medication_id')->all());
-        $this->assertSame('2024-04-01', $order->fresh()->purchase_date->toDateString());
-
-        $this->patchJson($url, $changes)->assertOk();
-        $lines = $this->getJson($url)->assertOk()->assertJsonCount(3, 'data.medications')->json('data.medications');
-        $this->assertSame([$this->second->id, $this->first->id, $this->second->id], array_column($lines, 'id'));
-        $lineIds = array_column(array_column($lines, 'pivot'), 'id');
-        $this->assertSame([$changed, $untouched], array_slice($lineIds, 0, 2));
-        $this->assertCount(3, array_unique($lineIds));
+        $newLine = $this->getJson($url)->assertOk()->assertJsonCount(3, 'data.medications')
+            ->assertJsonPath('data.medications.0.id', $this->second->id)
+            ->assertJsonPath('data.medications.0.pivot.id', $changed)
+            ->assertJsonPath('data.medications.1.id', $this->first->id)
+            ->assertJsonPath('data.medications.1.pivot.id', $untouched)
+            ->assertJsonPath('data.medications.2.id', $this->second->id)
+            ->json('data.medications.2.pivot.id');
+        $this->assertIsInt($newLine);
+        $this->assertNotContains($newLine, [$changed, $untouched]);
         $this->assertSame('2024-04-02', $order->fresh()->purchase_date->toDateString());
-
-        $writeId = $operator->assignedRole->permissions()->where('name', 'operations.write')->value('permissions.id');
-        $operator->assignedRole->permissions()->detach($writeId);
-        $this->patchJson($url, ['items' => [['id' => $changed, 'medication_id' => $this->first->id]]])->assertForbidden();
-        $this->patchJson($url, ['items' => [['medication_id' => $this->first->id]]])->assertForbidden();
-        $this->assertSame(3, $order->items()->count());
     }
 
-    public function test_foreign_or_repeated_line_ids_leave_both_orders_and_the_header_unchanged(): void
+    public function test_forbidden_deletion_leaves_the_order_unchanged(): void
+    {
+        $operator = User::create(['username' => 'operator', 'password' => 'test-password', 'role' => 'operador']);
+        $this->actingAs($operator, 'api');
+        $order = $this->orderWith($this->first, $this->first);
+        [$changed, $removed] = $order->items()->orderBy('id')->pluck('id')->all();
+
+        $this->patchJson('/api/orders/'.$order->id, [
+            'purchase_date' => '2024-04-02',
+            'items' => [
+                ['id' => $changed, 'medication_id' => $this->second->id],
+                ['medication_id' => $this->second->id],
+            ],
+            'removed_item_ids' => [$removed],
+        ])->assertForbidden();
+        $this->assertDatabaseHas('order_items', ['id' => $changed, 'medication_id' => $this->first->id]);
+        $this->assertDatabaseHas('order_items', ['id' => $removed, 'medication_id' => $this->first->id]);
+        $this->assertSame(2, $order->items()->count());
+        $this->assertSame('2024-04-01', $order->fresh()->purchase_date->toDateString());
+    }
+
+    public function test_adding_or_editing_lines_requires_write_permission(): void
+    {
+        $operator = User::create(['username' => 'operator', 'password' => 'test-password', 'role' => 'operador']);
+        $writeId = $operator->assignedRole->permissions()->where('name', 'operations.write')->value('permissions.id');
+        $operator->assignedRole->permissions()->detach($writeId);
+        $this->actingAs($operator, 'api');
+        $order = $this->orderWith($this->first);
+        $line = $order->items()->firstOrFail();
+        $url = '/api/orders/'.$order->id;
+
+        $this->patchJson($url, ['items' => [['id' => $line->id, 'medication_id' => $this->second->id]]])->assertForbidden();
+        $this->patchJson($url, ['items' => [['medication_id' => $this->second->id]]])->assertForbidden();
+        $this->assertSame(1, $order->items()->count());
+        $this->assertSame($this->first->id, $line->fresh()->medication_id);
+    }
+
+    public function test_invalid_line_ids_leave_orders_unchanged(): void
     {
         $order = $this->orderWith($this->first, $this->second);
         $other = $this->orderWith($this->first);
@@ -100,7 +130,7 @@ class OrderEditingTest extends TestCase
         }
     }
 
-    public function test_last_line_cannot_be_removed_or_moved_but_can_be_replaced_in_the_same_request(): void
+    public function test_last_line_cannot_be_removed_or_moved(): void
     {
         $order = $this->orderWith($this->first);
         $other = $this->orderWith($this->second);
@@ -112,25 +142,45 @@ class OrderEditingTest extends TestCase
         $this->deleteJson($itemUrl)->assertConflict();
         $this->patchJson($itemUrl, ['order_id' => $other->id])->assertConflict();
         $this->assertDatabaseHas('order_items', ['id' => $line->id, 'order_id' => $order->id]);
-        $this->patchJson($itemUrl, ['medication_id' => $this->second->id])->assertOk();
+    }
+
+    public function test_extra_lines_can_be_moved_and_deleted(): void
+    {
+        $order = $this->orderWith($this->first);
+        $other = $this->orderWith($this->second);
         $extra = $this->postJson('/api/order-items', ['order_id' => $order->id, 'medication_id' => $this->first->id])
             ->assertCreated()->json('data.id');
         $this->patchJson('/api/order-items/'.$extra, ['order_id' => $other->id])->assertOk();
         $this->assertDatabaseHas('order_items', ['id' => $extra, 'order_id' => $other->id]);
         $this->deleteJson('/api/order-items/'.$extra)->assertOk();
+        $this->assertSame(1, $order->items()->count());
+        $this->assertSame(1, $other->items()->count());
+    }
 
-        $this->patchJson($url, [
+    public function test_last_line_can_be_edited_or_replaced(): void
+    {
+        $order = $this->orderWith($this->first);
+        $line = $order->items()->firstOrFail();
+        $this->patchJson('/api/order-items/'.$line->id, ['medication_id' => $this->second->id])->assertOk();
+        $this->assertSame($this->second->id, $line->fresh()->medication_id);
+        $this->patchJson('/api/orders/'.$order->id, [
             'removed_item_ids' => [$line->id], 'items' => [['medication_id' => $this->second->id]],
         ])->assertOk();
         $this->assertDatabaseMissing('order_items', ['id' => $line->id]);
         $this->assertSame([$this->second->id], $order->items()->pluck('medication_id')->all());
-        $this->deleteJson($url)->assertOk();
+    }
+
+    public function test_deleting_an_order_removes_only_its_lines(): void
+    {
+        $order = $this->orderWith($this->first);
+        $other = $this->orderWith($this->second);
+        $this->deleteJson('/api/orders/'.$order->id)->assertOk();
         $this->assertDatabaseMissing('orders', ['id' => $order->id]);
         $this->assertDatabaseMissing('order_items', ['order_id' => $order->id]);
         $this->assertSame(1, $other->items()->count());
     }
 
-    public function test_a_legacy_empty_order_can_be_edited_when_a_medication_is_added(): void
+    public function test_editing_an_empty_order_requires_a_medication(): void
     {
         $order = $this->orderWith();
         $url = '/api/orders/'.$order->id;
@@ -142,7 +192,7 @@ class OrderEditingTest extends TestCase
         $this->getJson($url)->assertOk()->assertJsonCount(1, 'data.medications')->assertJsonPath('data.medications.0.id', $this->first->id);
     }
 
-    public function test_an_alerted_medication_must_remain_on_the_order_after_all_line_changes(): void
+    public function test_alerted_medication_must_stay_on_the_order(): void
     {
         $order = $this->orderWith($this->first, $this->first, $this->second);
         [$one, $two] = $order->items()->orderBy('id')->pluck('id')->all();

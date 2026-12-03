@@ -195,10 +195,13 @@ Para trabajar inicialmente con recursos compilados, repetir `npm run build` al c
 | Servicio | Dirección |
 | --- | --- |
 | Aplicación | http://localhost:8083 |
+| MySQL desde phpMyAdmin | http://localhost:8084 |
 | MySQL desde HeidiSQL/DBeaver | Host `127.0.0.1`, puerto `3307` |
 | MySQL desde Laravel | Host `mysql`, puerto `3306` |
 
 Los servicios publicados se limitan a la interfaz local `127.0.0.1`.
+
+Para abrir las tablas en el navegador, ejecuta `docker compose up -d phpmyadmin` desde `app/`. Entra con el usuario y la contraseña de MySQL indicados en `DB_USERNAME` y `DB_PASSWORD`, y selecciona la base `pharmacovigilance`. Puedes cambiar el puerto del visor con `PHPMYADMIN_PORT` en tu `.env`.
 
 ## 8. Uso cotidiano
 

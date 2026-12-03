@@ -16,6 +16,7 @@ class User extends Authenticatable implements JWTSubject
         'username',
         'password',
         'role',
+        'customer_id',
     ];
 
     protected $attributes = [
@@ -55,6 +56,11 @@ class User extends Authenticatable implements JWTSubject
         return $this->belongsTo(Role::class, 'role_id');
     }
 
+    public function customer(): BelongsTo
+    {
+        return $this->belongsTo(Customer::class);
+    }
+
     public function getRoleAttribute(): string
     {
         return $this->assignedRole->name;
@@ -67,7 +73,14 @@ class User extends Authenticatable implements JWTSubject
 
     public function permissions(): array
     {
-        return $this->assignedRole->permissions()->orderBy('permissions.name')->pluck('permissions.name')->all();
+        $permissions = $this->assignedRole->permissions();
+        if ($this->role === 'cliente') {
+            $permissions->where('permissions.name', 'orders.own.read');
+        } else {
+            $permissions->where('permissions.name', '!=', 'orders.own.read');
+        }
+
+        return $permissions->orderBy('permissions.name')->pluck('permissions.name')->all();
     }
 
     public function alerts()

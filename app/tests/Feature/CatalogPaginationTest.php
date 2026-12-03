@@ -73,8 +73,8 @@ class CatalogPaginationTest extends TestCase
         foreach (['customers', 'medications', 'users'] as $resource) {
             $this->getJson('/api/'.$resource.'?page=1')->assertUnauthorized();
         }
-        $reader = User::create(['username' => 'reader', 'password' => 'test-password', 'role' => 'consulta']);
-        $this->actingAs($reader, 'api');
+        $operator = User::create(['username' => 'operator', 'password' => 'test-password', 'role' => 'operador']);
+        $this->actingAs($operator, 'api');
         $this->getJson('/api/users?page=1')->assertForbidden();
         $this->getJson('/api/customers?page=1')->assertOk()->assertJsonPath('pagination.total', 0);
         $this->getJson('/api/medications?page=1')->assertOk()->assertJsonPath('data', []);

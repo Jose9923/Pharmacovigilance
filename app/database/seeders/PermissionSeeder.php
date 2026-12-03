@@ -9,6 +9,7 @@ class PermissionSeeder extends Seeder
 {
     public const NAMES = [
         'users.manage',
+        'orders.own.read',
         'operations.read',
         'operations.write',
         'operations.delete',

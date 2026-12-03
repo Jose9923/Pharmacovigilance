@@ -11,6 +11,7 @@ use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 use PHPOpenSourceSaver\JWTAuth\Contracts\Providers\JWT as JwtProvider;
 use PHPOpenSourceSaver\JWTAuth\Exceptions\TokenInvalidException;
 use PHPOpenSourceSaver\JWTAuth\JWTGuard;
@@ -40,6 +41,7 @@ class UserService
     {
         $user = new User($data);
         $this->ensureCanManage($actor, $user);
+        $this->validateCustomerLink($user);
 
         return $this->users->save($user);
     }
@@ -53,6 +55,7 @@ class UserService
             $this->ensureCanManage($actor, $user);
             $user->fill($data);
             $this->ensureCanManage($actor, $user);
+            $this->validateCustomerLink($user);
             $this->users->save($user);
             DB::commit();
 
@@ -84,6 +87,15 @@ class UserService
     {
         if ($actor->role !== 'administrador' && $user->role === 'administrador') {
             throw new AuthorizationException('Only administrators can assign this role or change an administrator account.');
+        }
+    }
+
+    private function validateCustomerLink(User $user): void
+    {
+        if ($user->role !== 'cliente') {
+            $user->customer_id = null;
+        } elseif ($user->customer_id === null) {
+            throw ValidationException::withMessages(['customer_id' => 'Select the customer whose orders this account can access.']);
         }
     }
 

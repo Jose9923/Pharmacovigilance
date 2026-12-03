@@ -110,8 +110,9 @@ export async function api(path, options = {}) {
     return responseJson(await authenticatedRequest(path, options));
 }
 
-export async function downloadOrders(query) {
-    const response = await authenticatedRequest('/orders/export?' + query);
+export async function downloadOrders(query = '') {
+    const filters = query.toString();
+    const response = await authenticatedRequest('/orders/export' + (filters ? '?' + filters : ''));
     if (!response.ok) await responseJson(response);
     const url = URL.createObjectURL(await response.blob());
     const link = document.createElement('a');

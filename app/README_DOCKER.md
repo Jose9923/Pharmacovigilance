@@ -117,18 +117,18 @@ Generar la clave de firma de los tokens JWT en el `.env` de esta instalación. S
 docker compose exec app php artisan jwt:secret --always-no --quiet
 ```
 
-Ejecutar las migraciones existentes:
+Para inicializar o reiniciar la demostración, recrea la base de desarrollo desde la carpeta `app/`. Este comando elimina las tablas de la conexión configurada antes de aplicar las migraciones.
 
 ```bash
-docker compose exec app php artisan migrate --seed
+docker compose exec app php artisan migrate:fresh --seed
 docker compose exec app php artisan migrate:status
 ```
 
-La migración crea las tablas de la aplicación y `--seed` carga las cuentas, clientes, medicamentos, pedidos y alertas de ejemplo.
+Desde una terminal dentro del contenedor `app`, el comando equivalente es `php artisan migrate:fresh --seed`. La opción `--seed` ejecuta `DatabaseSeeder`, que carga los roles y las fichas de cliente antes de crear las cuentas, y después los medicamentos, pedidos y alertas de ejemplo.
 
-Para cargar solo las cuentas de ejemplo, ejecuta `docker compose exec app php artisan db:seed --class=UserSeeder`. Cada usuario tiene el nombre de su rol. Usa `administrador` para gestionar usuarios y permisos, `operador` para consultar pedidos y enviar alertas, o `consulta` para el acceso de lectura. Los tres usan la contraseña inicial `password`.
+Usa `administrador` para gestionar usuarios y permisos, `operador` para consultar pedidos y enviar alertas, o `cliente` para ver y exportar los pedidos de Ana Maria. Los tres usan la contraseña inicial `password`.
 
-Las cuentas nuevas reciben el rol de consulta por defecto. El administrador puede asignar un perfil con `PATCH /api/users/{id}` enviando, por ejemplo, `{"role":"operador"}`.
+Las cuentas nuevas reciben el rol `cliente` por defecto. Para crear una cuenta de cliente, incluye el `customer_id` de su ficha. El administrador puede cambiar esa asociación con `PATCH /api/users/{id}`. Al cambiar el rol a `operador` o `administrador`, se elimina el vínculo.
 
 ### Editar los permisos de un rol
 
@@ -141,6 +141,8 @@ Usa el JWT de un administrador para consultar y modificar los permisos desde la 
 | `PUT /api/roles/{role}/permissions` | Reemplaza la lista completa del rol indicado por nombre. |
 
 Por ejemplo, enviar `{"permissions":["operations.read","alerts.send"]}` a `PUT /api/roles/operador/permissions` permite consultar datos y enviar alertas. Enviar `{"permissions":[]}` retira todos sus permisos.
+
+El permiso `orders.own.read` es exclusivo del rol `cliente`. Habilita el listado, el detalle y la exportación CSV de los pedidos vinculados a su ficha. Las cuentas con ese rol solo admiten ese permiso.
 
 ### Enviar alertas por correo y SMS
 
@@ -205,7 +207,6 @@ docker compose up -d
 docker compose ps
 docker compose logs -f app web mysql
 docker compose exec app php artisan make:controller MedicationController
-docker compose exec app php artisan migrate
 docker compose run --rm node npm run build
 docker compose stop
 ```

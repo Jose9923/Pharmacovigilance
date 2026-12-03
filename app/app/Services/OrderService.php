@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Models\Order;
+use App\Models\User;
 use App\Repositories\OrderRepository;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\DB;
@@ -20,12 +21,12 @@ class OrderService
         return $this->orders->create($data);
     }
 
-    public function listOrders(array $filters): LengthAwarePaginator
+    public function listOrders(array $filters, User $viewer): LengthAwarePaginator
     {
-        return $this->orders->paginate($filters, $this->purchaseDateRange($filters));
+        return $this->orders->paginate($filters, $this->purchaseDateRange($filters), $viewer);
     }
 
-    public function exportCsv(array $filters): SplTempFileObject
+    public function exportCsv(array $filters, User $viewer): SplTempFileObject
     {
         $file = new SplTempFileObject;
         if ($file->fwrite("\xEF\xBB\xBF") !== 3) {
@@ -36,7 +37,7 @@ class OrderService
         DB::beginTransaction();
 
         try {
-            foreach ($this->orders->forExport($filters, $this->purchaseDateRange($filters)) as $order) {
+            foreach ($this->orders->forExport($filters, $this->purchaseDateRange($filters), $viewer) as $order) {
                 $this->writeCsvRow($file, [
                     $order->id,
                     $order->purchase_date->format('Y-m-d H:i:s'),
@@ -84,9 +85,9 @@ class OrderService
         return $value;
     }
 
-    public function findOrFail(int $id): Order
+    public function findOrFail(int $id, User $viewer): Order
     {
-        return $this->orders->findOrFail($id);
+        return $this->orders->findOrFail($id, $viewer);
     }
 
     public function update(int $id, array $data): Order

@@ -8,6 +8,7 @@ use App\Http\Requests\LoginRequest;
 use App\Http\Requests\PatchUserRequest;
 use App\Http\Requests\ResourceIdRequest;
 use App\Http\Requests\UserRequest;
+use App\Services\CustomerService;
 use App\Services\UserService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -15,6 +16,15 @@ use Throwable;
 
 class UserController extends Controller
 {
+    public function customerOptions(CustomerService $customerService): JsonResponse
+    {
+        try {
+            return ApiResponse::success($customerService->options(), 'Customers retrieved');
+        } catch (Throwable $exception) {
+            return $this->crudError($exception);
+        }
+    }
+
     public function index(CatalogIndexRequest $request, UserService $userService): JsonResponse
     {
         try {

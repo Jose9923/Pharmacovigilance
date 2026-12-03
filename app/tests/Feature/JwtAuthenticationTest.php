@@ -49,7 +49,7 @@ class JwtAuthenticationTest extends TestCase
         $this->assertIsString($token);
         $this->assertCount(3, explode('.', $token));
         $this->resetRequestAuthentication();
-        $this->withToken($token)->getJson('/api/customers')->assertOk()->assertJsonPath('success', true);
+        $this->withToken($token)->getJson('/api/orders')->assertOk()->assertJsonPath('success', true);
     }
 
     public function test_login_rejects_incorrect_credentials(): void
@@ -149,7 +149,7 @@ class JwtAuthenticationTest extends TestCase
         $this->assertIsString($replacement);
         $this->assertNotSame($token, $replacement);
         $this->resetRequestAuthentication();
-        $this->withToken($replacement)->getJson('/api/customers')->assertOk();
+        $this->withToken($replacement)->getJson('/api/orders')->assertOk();
         $this->resetRequestAuthentication();
         $this->assertUnauthenticatedResponse($this->withToken($token)->getJson('/api/customers'));
         $this->assertUnauthenticatedResponse($this->refreshToken($token));
@@ -166,7 +166,7 @@ class JwtAuthenticationTest extends TestCase
         $this->assertUnauthenticatedResponse($this->withToken($token)->getJson('/api/customers'));
         $replacement = $this->refreshToken($token)->assertOk()->json('data.access_token');
         $this->resetRequestAuthentication();
-        $this->withToken($replacement)->getJson('/api/customers')->assertOk();
+        $this->withToken($replacement)->getJson('/api/orders')->assertOk();
 
         $this->travel(2)->minutes();
         $this->assertUnauthenticatedResponse($this->refreshToken($replacement));

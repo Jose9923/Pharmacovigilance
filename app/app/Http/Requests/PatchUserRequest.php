@@ -22,6 +22,7 @@ class PatchUserRequest extends FormRequest
 
         return [
             'role' => ['sometimes', 'bail', 'required', 'string', 'exists:roles,name'],
+            'customer_id' => ['bail', 'nullable', 'integer', 'exists:customers,id'],
             'username' => [
                 'sometimes',
                 'bail',
@@ -50,6 +51,8 @@ class PatchUserRequest extends FormRequest
             'role.required' => 'Select a user role.',
             'role.string' => 'The role must be text.',
             'role.exists' => 'The selected role does not exist.',
+            'customer_id.integer' => 'Select a valid customer.',
+            'customer_id.exists' => 'The selected customer does not exist.',
             'username.required' => 'A username is required.',
             'username.string' => 'The username must be text.',
             'username.max' => 'The username may contain up to :max characters.',

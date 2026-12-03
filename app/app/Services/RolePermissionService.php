@@ -30,23 +30,33 @@ class RolePermissionService
         return $this->repository->permissionNames();
     }
 
-    public function replacePermissions(string $roleName, array $names): array
+    public function replacePermissions(string $roleName, array $requestedPermissions): array
     {
         DB::beginTransaction();
 
         try {
             $role = $this->repository->lockRole($roleName);
-            $idsByName = $this->repository->permissionIdsByName($names);
-            $found = array_keys($idsByName);
+            $isCustomer = $role->name === 'cliente';
+            $permissionIds = $this->repository->permissionIdsByName($requestedPermissions);
 
-            if (array_diff($names, $found)) {
-                throw ValidationException::withMessages(['permissions' => 'The list contains an unknown permission.']);
+            foreach ($requestedPermissions as $permission) {
+                if ($isCustomer && $permission !== 'orders.own.read') {
+                    throw ValidationException::withMessages(['permissions' => 'Customer accounts can only access their own orders.']);
+                }
+
+                if (! $isCustomer && $permission === 'orders.own.read') {
+                    throw ValidationException::withMessages(['permissions' => 'Only the customer role can use orders.own.read.']);
+                }
+
+                if (! isset($permissionIds[$permission])) {
+                    throw ValidationException::withMessages(['permissions' => 'The list contains an unknown permission.']);
+                }
             }
 
-            $this->repository->replacePermissions($role, array_values($idsByName));
+            $this->repository->replacePermissions($role, array_values($permissionIds));
             DB::commit();
 
-            return ['name' => $role->name, 'permissions' => $found];
+            return ['name' => $role->name, 'permissions' => array_keys($permissionIds)];
         } catch (Throwable $exception) {
             DB::rollBack();
 

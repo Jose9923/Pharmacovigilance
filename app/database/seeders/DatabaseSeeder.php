@@ -18,8 +18,8 @@ class DatabaseSeeder extends Seeder
         try {
             $this->call([
                 RoleSeeder::class,
-                UserSeeder::class,
                 CustomerSeeder::class,
+                UserSeeder::class,
                 MedicationSeeder::class,
                 OrderSeeder::class,
                 OrderItemSeeder::class,

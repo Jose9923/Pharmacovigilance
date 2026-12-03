@@ -3,6 +3,7 @@
 namespace App\Repositories;
 
 use App\Models\Order;
+use App\Models\User;
 use App\Services\PurchaseDateRange;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Pagination\LengthAwarePaginator;
@@ -15,23 +16,43 @@ class OrderRepository
         return Order::query()->create($data);
     }
 
-    public function paginate(array $filters, ?PurchaseDateRange $range): LengthAwarePaginator
+    public function paginate(array $filters, ?PurchaseDateRange $range, User $viewer): LengthAwarePaginator
     {
+        $orders = $this->listing($filters, $range, $viewer);
+        if ($viewer->role === 'cliente') {
+            $orders->selectRaw('(
+                SELECT COUNT(*)
+                FROM order_items
+                WHERE order_items.order_id = orders.id
+            ) AS medications_count');
+        }
+
         return QueryPagination::paginate(
-            $this->listing($filters, $range),
+            $orders,
             (int) ($filters['page'] ?? 1),
             (int) ($filters['per_page'] ?? 15),
         );
     }
 
-    public function forExport(array $filters, ?PurchaseDateRange $range): LazyCollection
+    public function forExport(array $filters, ?PurchaseDateRange $range, User $viewer): LazyCollection
     {
-        return $this->listing($filters, $range)->lazy(500);
+        return $this->listing($filters, $range, $viewer)->lazy(500);
     }
 
-    private function listing(array $filters, ?PurchaseDateRange $range): Builder
+    private function visibleTo(User $viewer): Builder
     {
-        $query = Order::query()
+        $query = Order::query();
+        if ($viewer->role === 'cliente') {
+            $customer = User::query()->select('customer_id')->where('id', $viewer->id);
+            $query->whereIn('orders.customer_id', $customer);
+        }
+
+        return $query;
+    }
+
+    private function listing(array $filters, ?PurchaseDateRange $range, User $viewer): Builder
+    {
+        $query = $this->visibleTo($viewer)
             ->select(['id', 'customer_id', 'purchase_date'])
             ->with('customer:id,name,email,phone')
             ->orderByDesc('purchase_date')
@@ -63,16 +84,14 @@ class OrderRepository
         return $order;
     }
 
-    public function findOrFail(int $id): Order
+    public function findOrFail(int $id, User $viewer): Order
     {
-        return Order::query()
-            ->with(['customer:id,name,email,phone', 'medications'])
-            ->findOrFail($id);
+        return $this->visibleTo($viewer)->with(['customer:id,name,email,phone', 'medications'])->findOrFail($id);
     }
 
     public function update(int $id, array $data): Order
     {
-        $order = $this->findOrFail($id);
+        $order = Order::with(['customer:id,name,email,phone', 'medications'])->findOrFail($id);
         $order->update($data);
 
         return $order;
@@ -80,6 +99,6 @@ class OrderRepository
 
     public function delete(int $id): void
     {
-        $this->findOrFail($id)->delete();
+        Order::query()->findOrFail($id)->delete();
     }
 }

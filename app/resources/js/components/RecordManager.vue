@@ -21,7 +21,7 @@ const resources = {
 const roleLabels = new Map([
     ['administrador', 'Administrator'],
     ['operador', 'Operator'],
-    ['consulta', 'Read-only'],
+    ['cliente', 'Customer'],
 ]);
 const definition = computed(() => resources[props.resource]);
 const rows = ref([]);
@@ -202,6 +202,9 @@ onBeforeUnmount(() => {
                 <div><dt>ID</dt><dd>{{ dialog.detail.id }}</dd></div>
                 <div v-for="(label, key) in definition.columns" :key="key">
                     <dt>{{ label }}</dt><dd>{{ displayField(key, dialog.detail[key]) }}</dd>
+                </div>
+                <div v-if="resource === 'users' && dialog.detail.role === 'cliente'">
+                    <dt>Linked customer</dt><dd>{{ dialog.detail.customer_id ? '#' + dialog.detail.customer_id : 'Not linked' }}</dd>
                 </div>
             </dl>
             <template #actions>

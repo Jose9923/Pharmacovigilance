@@ -20,9 +20,16 @@ Route::middleware('auth:api')->group(function () {
     });
 
     Route::middleware('permission:users.manage')->group(function () {
+        Route::get('users/customer-options', [UserController::class, 'customerOptions'])->name('users.customer-options');
         Route::apiResource('users', UserController::class)->parameters(['users' => 'id'])->except('update');
         Route::put('users/{id}', [UserController::class, 'update'])->name('users.update');
         Route::patch('users/{id}', [UserController::class, 'patch'])->name('users.patch');
+    });
+
+    Route::middleware('permission:operations.read,orders.own.read')->group(function () {
+        Route::get('orders', [OrderController::class, 'index'])->name('orders.index');
+        Route::get('orders/export', [OrderController::class, 'export'])->name('orders.export');
+        Route::get('orders/{id}', [OrderController::class, 'show'])->name('orders.show');
     });
 
     Route::middleware('permission:operations.read')->group(function () {
@@ -32,9 +39,6 @@ Route::middleware('auth:api')->group(function () {
         Route::get('customers/{id}', [CustomerController::class, 'show'])->name('customers.show');
         Route::get('medications', [MedicationController::class, 'index'])->name('medications.index');
         Route::get('medications/{id}', [MedicationController::class, 'show'])->name('medications.show');
-        Route::get('orders', [OrderController::class, 'index'])->name('orders.index');
-        Route::get('orders/export', [OrderController::class, 'export'])->name('orders.export');
-        Route::get('orders/{id}', [OrderController::class, 'show'])->name('orders.show');
         Route::get('order-items', [OrderItemController::class, 'index'])->name('order-items.index');
         Route::get('order-items/{id}', [OrderItemController::class, 'show'])->name('order-items.show');
         Route::get('alerts', [AlertController::class, 'index'])->name('alerts.index');

@@ -4,7 +4,7 @@ Módulo de Laravel, Blade y Vue 3 para identificar a quienes compraron un lote d
 
 ## Levantar el proyecto
 
-En un clon nuevo, abre una terminal Bash o WSL en la carpeta `app/` y ejecuta estos comandos con Docker y el complemento Compose instalados.
+En un clon nuevo, abre una terminal Bash o WSL en la carpeta `app/` y ejecuta estos comandos con Docker y el complemento Compose instalados. El último comando elimina las tablas de la base de desarrollo, las crea con las migraciones actuales y ejecuta `DatabaseSeeder` para cargar la demostración completa.
 
 ```bash
 cp .env.example .env
@@ -15,10 +15,10 @@ docker compose run --rm --no-deps node npm run build
 docker compose up -d
 docker compose exec app php artisan key:generate
 docker compose exec app php artisan jwt:secret --always-no --quiet
-docker compose exec app php artisan migrate --seed
+docker compose exec app php artisan migrate:fresh --seed
 ```
 
-La API queda en `http://localhost:8083/api`. Compose usa PHP 8.4, Nginx y MySQL 8.4. En instalaciones existentes, conserva el `.env`, las claves y el volumen de datos. Los detalles de puertos y permisos de archivos están en la [guía de Docker](README_DOCKER.md).
+Si ya estás dentro del contenedor `app`, el comando para reiniciar la demostración es `php artisan migrate:fresh --seed`. La API queda en `http://localhost:8083/api`. Compose usa PHP 8.4, Nginx y MySQL 8.4. Los detalles de puertos y permisos de archivos están en la [guía de Docker](README_DOCKER.md).
 
 Para ver los correos, abre tu sandbox de Mailtrap y copia sus credenciales SMTP en `MAIL_USERNAME` y `MAIL_PASSWORD` del `.env` local. La plantilla ya usa `MAIL_MAILER=smtp`, `MAIL_HOST=sandbox.smtp.mailtrap.io` y `MAIL_PORT=2525`. Si cambias la configuración, ejecuta `docker compose exec app php artisan config:clear`. Los mensajes de esta demo quedan en el sandbox.
 
@@ -28,7 +28,9 @@ Para probarlo en el navegador, abre [Pharmacovigilance](http://localhost:8083/ph
 
 El menú incluye las bandejas **Customers**, **Medications**, **Orders** y **Users**. Cada bandeja tiene un formulario de creación y acciones para ver, editar y eliminar registros según los permisos de la cuenta. En **Orders**, guarda primero el cliente y la fecha de compra. Desde el detalle puedes agregar o quitar medicamentos.
 
-Las tres cuentas de demostración usan la contraseña inicial `password`. Con los permisos iniciales, `consulta` puede ver clientes, medicamentos y órdenes. El `operador` también puede crearlos, editarlos y enviar alertas. El `administrador` tiene además acceso a **Users** y a las acciones de eliminación.
+Las tres cuentas de demostración usan la contraseña inicial `password`. Al entrar como `cliente` se abre **My orders**, con las compras de Ana Maria. Desde allí puedes abrir un pedido o descargar todos sus pedidos en CSV. El `operador` gestiona clientes, medicamentos y pedidos y puede enviar alertas. El `administrador` tiene además acceso a **Users** y a las acciones de eliminación.
+
+Para dar acceso a otro comprador, abre **Users**, crea o edita su cuenta, elige el rol **Customer** y selecciona su ficha en **Linked customer**. Al iniciar sesión, esa cuenta verá los pedidos de la ficha asignada.
 
 La [plantilla Blade](resources/views/layouts/pharmacovigilance.blade.php) carga los recursos de Vite. Las vistas autenticadas se muestran dentro de [AppLayout.vue](resources/js/layouts/AppLayout.vue), que reúne la barra superior, el menú lateral y el pie de página. El menú lateral muestra las secciones permitidas para la cuenta y se despliega con un botón en móvil.
 
@@ -44,7 +46,7 @@ token=$(curl -fsS "$api/login" --json '{"username":"operador","password":"passwo
 auth=(-H "Authorization: Bearer $token" -H 'Accept: application/json')
 ```
 
-**2. Buscar el lote y consultar un pedido.** Tras una carga nueva, la búsqueda por defecto incluye el pedido de Ana Demo, que compró hace 5 días. El intervalo explícito de 60 días incluye también a Luis Demo, que compró hace 45 días. Marta compró otro lote. Si los datos se cargaron hace tiempo, ajusta las fechas al período de esas compras.
+**2. Buscar el lote y consultar un pedido.** Tras una carga nueva, la búsqueda por defecto incluye el pedido de Ana Maria, que compró hace 5 días. El intervalo explícito de 60 días incluye también a Luis Antonio, que compró hace 45 días. Marta Rodriguez compró otro lote. Si los datos se cargaron hace tiempo, ajusta las fechas al período de esas compras.
 
 ```bash
 lot=951357
@@ -64,7 +66,7 @@ customer_id=$(jq -er '.data.customer_id' <<< "$order")
 curl -fsS "${auth[@]}" "$api/customers/$customer_id" | jq '.data'
 ```
 
-La búsqueda devuelve «Preparado de ejemplo A». Cada pedido muestra la fecha y los datos de contacto del cliente. El detalle incluye todos los medicamentos de ese pedido. Los lotes se tratan como texto para conservar los ceros iniciales.
+La búsqueda devuelve «Atorvastatina». Cada pedido muestra la fecha y los datos de contacto del cliente. El detalle incluye todos los medicamentos de ese pedido. Los lotes se tratan como texto para conservar los ceros iniciales.
 
 `GET /api/orders` devuelve la lista de la página en `data`. En la raíz de la respuesta, `pagination` contiene `current_page`, `last_page`, `per_page` y `total`. Los valores predeterminados son `page=1` y `per_page=15`, con un máximo de 100 pedidos por página.
 

@@ -1,6 +1,6 @@
 <script setup>
 import { computed, onBeforeUnmount, ref, watch } from 'vue';
-import { api } from '../api.js';
+import { api, downloadOrders } from '../api.js';
 import BaseDialog from './BaseDialog.vue';
 import BaseButton from './BaseButton.vue';
 import OrderForm from './OrderForm.vue';
@@ -11,15 +11,19 @@ import ViewHeading from './ViewHeading.vue';
 const props = defineProps({
     session: { type: Object, required: true },
     icon: { type: String, required: true },
+    ownOnly: Boolean,
 });
-const canRead = computed(() => props.session.permissions.includes('operations.read'));
-const canWrite = computed(() => props.session.permissions.includes('operations.write'));
-const canDelete = computed(() => props.session.permissions.includes('operations.delete'));
+const title = computed(() => props.ownOnly ? 'My orders' : 'Orders');
+const canRead = computed(() => props.session.permissions.includes(props.ownOnly ? 'orders.own.read' : 'operations.read'));
+const canWrite = computed(() => !props.ownOnly && props.session.permissions.includes('operations.write'));
+const canDelete = computed(() => !props.ownOnly && props.session.permissions.includes('operations.delete'));
 const orders = ref([]);
 const pagination = ref({ current_page: 1, last_page: 1, per_page: 15, total: 0 });
 const loading = ref(false);
 const error = ref('');
 const notice = ref('');
+const exporting = ref(false);
+const exportError = ref('');
 const dialog = ref('');
 const selected = ref(null);
 const deleting = ref(false);
@@ -65,6 +69,19 @@ watch(canRead, (allowed) => {
 }, { immediate: true });
 onBeforeUnmount(() => request?.abort());
 
+async function exportOrders() {
+    if (!props.ownOnly || !canRead.value || exporting.value) return;
+    exporting.value = true;
+    exportError.value = '';
+    try {
+        await downloadOrders();
+    } catch (cause) {
+        exportError.value = cause.message || 'Could not export your orders.';
+    } finally {
+        exporting.value = false;
+    }
+}
+
 function open(mode, order = null) {
     selected.value = order;
     dialog.value = mode;
@@ -100,31 +117,37 @@ async function remove() {
 <template>
     <section class="management-panel" aria-labelledby="orders-heading">
         <div class="management-heading">
-            <ViewHeading id="orders-heading" :icon="icon">Orders</ViewHeading>
+            <ViewHeading id="orders-heading" :icon="icon">{{ title }}</ViewHeading>
+            <BaseButton v-if="ownOnly && canRead" action="export" :title="exporting ? 'Exporting…' : 'Export CSV'"
+                :disabled="exporting || loading || !orders.length" @click="exportOrders" />
             <BaseButton v-if="canRead && canWrite" action="add" title="Create order" @click="open('form')" />
         </div>
         <p v-if="!canRead" class="notice" role="status">You don’t have permission to view orders.</p>
         <template v-else>
             <p v-if="notice" class="notice" role="status">{{ notice }}</p>
+            <p v-if="exportError" class="notice notice--error" role="alert">{{ exportError }}</p>
             <p v-if="loading" class="order-status" role="status">Loading orders…</p>
             <div v-else-if="error" class="notice notice--error" role="alert">
                 {{ error }} <BaseButton action="retry" title="Reload orders" @click="load(requestedPage)" />
             </div>
             <template v-else>
                 <div v-if="orders.length" class="management-scroll">
-                    <table class="management-table order-list-table" aria-label="Orders">
+                    <table class="management-table order-list-table" :aria-label="title">
                         <thead><tr>
-                            <th scope="col">Customer</th>
-                            <th scope="col" class="column-date">Purchase date (UTC)</th><th scope="col" class="column-actions">Actions</th>
+                            <th v-if="!ownOnly" scope="col">Customer</th>
+                            <th scope="col" class="column-date">Purchase date (UTC)</th>
+                            <th v-if="ownOnly" scope="col">Medications</th>
+                            <th scope="col" class="column-actions">Actions</th>
                         </tr></thead>
                         <tbody><tr v-for="order in orders" :key="order.id">
-                            <td data-label="Customer">{{ order.customer.name }}</td>
+                            <td v-if="!ownOnly" data-label="Customer">{{ order.customer.name }}</td>
                             <td data-label="Purchase date (UTC)" class="column-date">
                                 <time :datetime="order.purchase_date">
                                     <span>{{ dateFormat.format(new Date(order.purchase_date)) }}</span>
                                     <span>{{ timeFormat.format(new Date(order.purchase_date)) }}</span>
                                 </time>
                             </td>
+                            <td v-if="ownOnly" data-label="Medications">{{ order.medications_count }}</td>
                             <td data-label="Actions" class="column-actions"><div class="action-group">
                                 <BaseButton action="view" :title="`View order #${order.id} and its medications`" @click="open('detail', order)" />
                                 <BaseButton v-if="canWrite" action="edit" :title="`Edit order #${order.id}`" @click="open('form', order)" />
@@ -133,7 +156,7 @@ async function remove() {
                         </tr></tbody>
                     </table>
                 </div>
-                <p v-else class="order-status" role="status">No orders yet.</p>
+                <p v-else class="order-status" role="status">{{ ownOnly ? 'You have no orders yet.' : 'No orders yet.' }}</p>
                 <TablePagination :pagination="pagination" singular="order" plural="orders" aria-label="Order list pages" @page="load" />
             </template>
         </template>

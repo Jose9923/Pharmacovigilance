@@ -1,5 +1,5 @@
 <script setup>
-import { computed, reactive, ref } from 'vue';
+import { computed, onBeforeUnmount, reactive, ref, watch } from 'vue';
 import { api } from '../api.js';
 import BaseDialog from './BaseDialog.vue';
 import BaseButton from './BaseButton.vue';
@@ -19,10 +19,36 @@ const draft = reactive({
     phone: props.record?.phone ?? '',
     lot_number: props.record?.lot_number ?? '',
     username: props.record?.username ?? '',
-    role: props.record?.role ?? 'consulta',
+    role: props.record?.role ?? 'cliente',
+    customer_id: props.record?.customer_id ?? '',
     password: '',
 });
 const title = computed(() => (props.record ? 'Edit ' : 'Create ') + props.label);
+const needsCustomer = computed(() => props.resource === 'users' && draft.role === 'cliente');
+const customers = ref(null);
+const loadingCustomers = ref(false);
+const customerError = ref('');
+const hasCustomer = computed(() => customers.value?.some(customer => String(customer.id) === String(draft.customer_id)));
+const controller = new AbortController();
+
+async function loadCustomers() {
+    if (loadingCustomers.value) return;
+    loadingCustomers.value = true;
+    customerError.value = '';
+    try {
+        const result = await api('/users/customer-options', { signal: controller.signal });
+        if (!controller.signal.aborted) customers.value = result.data;
+    } catch (cause) {
+        if (!controller.signal.aborted) customerError.value = cause.message || 'Could not load customers.';
+    } finally {
+        loadingCustomers.value = false;
+    }
+}
+
+watch(needsCustomer, (required) => {
+    if (required && !customers.value) loadCustomers();
+}, { immediate: true });
+onBeforeUnmount(() => controller.abort());
 
 function formData() {
     if (props.resource === 'customers') {
@@ -32,12 +58,13 @@ function formData() {
         return { name: draft.name.trim(), lot_number: draft.lot_number.trim() };
     }
     const fields = { username: draft.username.trim(), role: draft.role };
+    if (needsCustomer.value) fields.customer_id = draft.customer_id;
     if (draft.password || !props.record) fields.password = draft.password;
     return fields;
 }
 
 async function save() {
-    if (busy.value) return;
+    if (busy.value || (needsCustomer.value && !hasCustomer.value)) return;
     const fields = formData();
     if (props.record) {
         for (const key of Object.keys(fields)) {
@@ -93,12 +120,29 @@ async function save() {
                     <label class="field">
                         Role
                         <select v-model="draft.role" name="role" required>
-                            <option value="consulta">Read-only</option>
+                            <option value="cliente">Customer</option>
                             <option value="operador">Operator</option>
                             <option v-if="session.user.role === 'administrador'" value="administrador">Administrator</option>
-                            <option v-if="record?.role && !['consulta', 'operador', 'administrador'].includes(record.role)" :value="record.role">{{ record.role }}</option>
+                            <option v-if="record?.role && !['cliente', 'operador', 'administrador'].includes(record.role)" :value="record.role">{{ record.role }}</option>
                         </select>
                     </label>
+                    <template v-if="needsCustomer">
+                        <label class="field">
+                            Linked customer
+                            <select v-model="draft.customer_id" name="customer_id" :disabled="!customers?.length" required>
+                                <option disabled value="">Select a customer</option>
+                                <option v-for="customer in customers" :key="customer.id" :value="customer.id">
+                                    {{ customer.name }} (#{{ customer.id }})
+                                </option>
+                            </select>
+                        </label>
+                        <p v-if="loadingCustomers" role="status">Loading customers…</p>
+                        <div v-else-if="customerError" class="notice notice--error" role="alert">
+                            {{ customerError }}
+                            <BaseButton action="retry" title="Reload customers" @click="loadCustomers" />
+                        </div>
+                        <p v-else-if="!customers?.length" role="status">No customers are available to link.</p>
+                    </template>
                     <label class="field">
                         {{ record ? 'New password (optional)' : 'Password' }}
                         <input v-model="draft.password" type="password" name="password" autocomplete="new-password" minlength="8" :required="!record">
@@ -109,7 +153,8 @@ async function save() {
         </form>
         <template #actions>
             <BaseButton action="cancel" :title="(record ? 'Cancel editing ' : 'Cancel creating ') + label" :disabled="busy" @click="emit('close')" />
-            <BaseButton form="record-editor" type="submit" action="save" :title="'Save ' + label" :disabled="busy" />
+            <BaseButton form="record-editor" type="submit" action="save" :title="'Save ' + label"
+                :disabled="busy || (needsCustomer && !hasCustomer)" />
         </template>
     </BaseDialog>
 </template>

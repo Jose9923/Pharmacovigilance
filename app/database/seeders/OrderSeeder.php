@@ -25,7 +25,7 @@ class OrderSeeder extends Seeder
     public static function orderAttributes(string $customerEmail): array
     {
         $customer = Customer::where('email', $customerEmail)->firstOrFail();
-        $demoUser = User::where('username', UserSeeder::USERNAME)->firstOrFail();
+        $demoUser = User::where('username', UserSeeder::OPERATOR_USERNAME)->firstOrFail();
         // La fecha de la primera carga permite encontrar el mismo pedido al repetir el seeder.
         $demoDate = $demoUser->created_at->format('Y-m-d');
         $daysAgo = self::DAYS_BEFORE_DEMO[$customerEmail];

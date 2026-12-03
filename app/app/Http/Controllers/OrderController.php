@@ -17,7 +17,9 @@ class OrderController extends Controller
     public function index(OrderIndexRequest $request, OrderService $service): JsonResponse
     {
         try {
-            return ApiResponse::success($service->listOrders($request->validated()), 'Orders retrieved');
+            $orders = $service->listOrders($request->validated(), $request->user());
+
+            return ApiResponse::success($orders, 'Orders retrieved');
         } catch (Throwable $exception) {
             return $this->crudError($exception);
         }
@@ -26,7 +28,7 @@ class OrderController extends Controller
     public function export(OrderIndexRequest $request, OrderService $service): BinaryFileResponse|JsonResponse
     {
         try {
-            $file = $service->exportCsv($request->validated());
+            $file = $service->exportCsv($request->validated(), $request->user());
 
             return response()->download($file, 'orders.csv', [
                 'Content-Type' => 'text/csv; charset=UTF-8',
@@ -51,7 +53,7 @@ class OrderController extends Controller
     public function show(ResourceIdRequest $request, OrderService $service): JsonResponse
     {
         try {
-            $order = $service->findOrFail((int) $request->validated('id'));
+            $order = $service->findOrFail((int) $request->validated('id'), $request->user());
 
             return ApiResponse::success($order, 'Order retrieved');
         } catch (Throwable $exception) {

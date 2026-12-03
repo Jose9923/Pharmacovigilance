@@ -8,4 +8,5 @@ Route::view('/pharmacovigilance/orders', 'pharmacovigilance')->name('pharmacovig
 Route::view('/pharmacovigilance/customers', 'pharmacovigilance')->name('pharmacovigilance.customers');
 Route::view('/pharmacovigilance/medications', 'pharmacovigilance')->name('pharmacovigilance.medications');
 Route::view('/pharmacovigilance/manage-orders', 'pharmacovigilance')->name('pharmacovigilance.manage-orders');
+Route::view('/pharmacovigilance/my-orders', 'pharmacovigilance')->name('pharmacovigilance.my-orders');
 Route::view('/pharmacovigilance/users', 'pharmacovigilance')->name('pharmacovigilance.users');

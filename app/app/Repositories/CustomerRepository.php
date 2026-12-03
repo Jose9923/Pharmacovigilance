@@ -8,6 +8,11 @@ use Illuminate\Pagination\LengthAwarePaginator;
 
 class CustomerRepository
 {
+    public function options(): Collection
+    {
+        return Customer::query()->orderBy('name')->orderBy('id')->get(['id', 'name']);
+    }
+
     public function all(): Collection
     {
         return Customer::query()->orderBy('id')->get();

@@ -8,14 +8,21 @@ use Throwable;
 
 class RoleSeeder extends Seeder
 {
-    public const NAMES = [1 => 'consulta', 2 => 'operador', 3 => 'administrador'];
+    public const NAMES = [1 => 'cliente', 2 => 'operador', 3 => 'administrador'];
 
     public function run(): void
     {
         $grants = [
-            'consulta' => ['operations.read'],
+            'cliente' => ['orders.own.read'],
             'operador' => ['operations.read', 'operations.write', 'alerts.send'],
-            'administrador' => PermissionSeeder::NAMES,
+            'administrador' => [
+                'users.manage',
+                'operations.read',
+                'operations.write',
+                'operations.delete',
+                'alerts.send',
+                'alerts.manage',
+            ],
         ];
 
         DB::beginTransaction();

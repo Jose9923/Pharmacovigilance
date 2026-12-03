@@ -11,6 +11,11 @@ class CustomerService
 {
     public function __construct(private CustomerRepository $customers) {}
 
+    public function options(): Collection
+    {
+        return $this->customers->options();
+    }
+
     public function all(): Collection
     {
         return $this->customers->all();

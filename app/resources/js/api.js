@@ -48,7 +48,9 @@ async function responseJson(response) {
     const result = await response.json().catch(() => null);
     if (!response.ok || !result?.success) {
         const details = result?.errors && Object.values(result.errors).flat().find(value => typeof value === 'string');
-        throw new Error(details || result?.message || 'The request could not be completed.');
+        const error = new Error(details || result?.message || 'The request could not be completed.');
+        error.details = result?.errors;
+        throw error;
     }
     return result;
 }

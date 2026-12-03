@@ -26,9 +26,11 @@ Para ver los correos, abre tu sandbox de Mailtrap y copia sus credenciales SMTP 
 
 Para probarlo en el navegador, abre [Pharmacovigilance](http://localhost:8083/pharmacovigilance/login). Entra con el usuario `operador` y la contraseña de demostración `password`. La pantalla carga los últimos 30 días del lote `951357`. Desde la tabla puedes ver el pedido o el comprador, exportar los resultados y confirmar el envío de una alerta.
 
+En **Lot search**, abre **Send alert** y confirma con el botón de enviar. Si el cliente tiene teléfono, **Email** y **SMS** ya están seleccionados. El correo incluye el medicamento y el lote. Con `TWILIO_TRIAL_MODE=true`, el SMS usa la plantilla de atención al cliente `sms_customer_support`. Si el cliente no tiene teléfono, se envía solo el correo.
+
 El menú incluye las bandejas **Customers**, **Medications**, **Orders** y **Users**. Cada bandeja tiene un formulario de creación y acciones para ver, editar y eliminar registros según los permisos de la cuenta. En **Orders**, elige el cliente, la fecha y al menos un medicamento por nombre y lote. **View** muestra los datos del pedido. Desde **Edit** puedes agregar o cambiar medicamentos y, con permiso de eliminación, quitar líneas. El pedido debe conservar al menos una línea.
 
-Las tres cuentas de demostración usan la contraseña inicial `password`. Al entrar como `cliente` se abre **My orders**, con las compras de Ana Maria. Desde allí puedes abrir un pedido o descargar todos sus pedidos en CSV. El `operador` gestiona clientes, medicamentos y pedidos y puede enviar alertas. El `administrador` tiene además acceso a **Users** y a las acciones de eliminación.
+Las tres cuentas de demostración usan la contraseña inicial `password`. Al entrar como `cliente` se abre **My orders**, con las compras de Jose Luis Vargas. Desde allí puedes abrir un pedido o descargar todos sus pedidos en CSV. El `operador` gestiona clientes, medicamentos y pedidos y puede enviar alertas. El `administrador` tiene además acceso a **Users** y a las acciones de eliminación.
 
 Para dar acceso a otro comprador, abre **Users**, crea o edita su cuenta, elige el rol **Customer** y selecciona su ficha en **Linked customer**. Al iniciar sesión, esa cuenta verá los pedidos de la ficha asignada.
 
@@ -46,7 +48,7 @@ token=$(curl -fsS "$api/login" --json '{"username":"operador","password":"passwo
 auth=(-H "Authorization: Bearer $token" -H 'Accept: application/json')
 ```
 
-**2. Buscar el lote y consultar un pedido.** Tras una carga nueva, la búsqueda por defecto incluye el pedido de Ana Maria, que compró hace 5 días. El intervalo explícito de 60 días incluye también a Luis Antonio, que compró hace 45 días. Marta Rodriguez compró otro lote. Si los datos se cargaron hace tiempo, ajusta las fechas al período de esas compras.
+**2. Buscar el lote y consultar un pedido.** Tras una carga nueva, la búsqueda por defecto incluye el pedido de Jose Luis Vargas, que compró hace 5 días. El intervalo explícito de 60 días incluye también a Luis Antonio, que compró hace 45 días. Marta Rodriguez compró otro lote. Si los datos se cargaron hace tiempo, ajusta las fechas al período de esas compras.
 
 ```bash
 lot=951357
@@ -99,7 +101,7 @@ Repite el mismo envío para obtener `already_sent` y comprobar que no aparecen c
 
 - Los Form Requests validan las entradas, los controladores devuelven respuestas JSON, los servicios aplican las reglas de negocio y los repositorios consultan MySQL mediante Eloquent.
 - Las fechas se interpretan en UTC e incluyen ambos extremos. El período por defecto comprende hoy y los 29 días anteriores. Indicar solo `end_date` desplaza esa ventana, e indicar solo `start_date` la extiende desde esa fecha hasta hoy.
-- Los pedidos seleccionados se agrupan por cliente y canal. La base registra cada combinación de pedido, medicamento y canal para que una repetición omita las entregas confirmadas. El correo es el canal predeterminado. El SMS es opcional y requiere Twilio y un teléfono con prefijo internacional.
+- Los pedidos seleccionados se agrupan por cliente y canal. La base registra cada combinación de pedido, medicamento y canal para que una repetición omita las entregas confirmadas. Las peticiones directas a la API que omiten `channels` utilizan el correo. El SMS requiere Twilio y un teléfono con prefijo internacional.
 
 ## Pruebas
 

@@ -40,6 +40,7 @@ abstract class AlertTestCase extends TestCase
             'services.twilio.sid' => 'AC'.str_repeat('0', 32),
             'services.twilio.token' => 'token-de-prueba',
             'services.twilio.from' => '+12025550124',
+            'services.twilio.trial_mode' => false,
         ]);
     }
 

@@ -10,7 +10,11 @@ class CustomerSeeder extends Seeder
     public function run(): void
     {
         $examples = [
-            ['name' => 'Ana Maria', 'email' => 'ana@example.test', 'phone' => '+1 202-555-0101'],
+            [
+                'name' => 'Jose Luis Vargas',
+                'email' => 'ana@example.test',
+                'phone' => '+573103708369',
+            ],
             ['name' => 'Luis Antonio', 'email' => 'luis@example.test', 'phone' => null],
             ['name' => 'Marta Rodriguez', 'email' => 'marta@example.test', 'phone' => '+1 202-555-0102'],
         ];

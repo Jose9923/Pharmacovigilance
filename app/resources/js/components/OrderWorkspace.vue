@@ -9,6 +9,7 @@ import ViewHeading from './ViewHeading.vue';
 const props = defineProps({
     session: { type: Object, required: true },
     icon: { type: String, required: true },
+    smsTrialMode: Boolean,
 });
 
 function isoDate(date) {
@@ -196,7 +197,7 @@ onBeforeUnmount(() => activeRequest?.abort());
         </template>
     </div>
 
-    <OrderDialog v-if="dialog" :mode="dialog.mode" :order="dialog.order" :filters="appliedFilters"
+    <OrderDialog v-if="dialog" :mode="dialog.mode" :order="dialog.order" :filters="appliedFilters" :sms-trial-mode="smsTrialMode"
         @close="dialog = null" @sent="alertSent" />
 </template>
 

@@ -126,7 +126,7 @@ docker compose exec app php artisan migrate:status
 
 Desde una terminal dentro del contenedor `app`, el comando equivalente es `php artisan migrate:fresh --seed`. La opción `--seed` ejecuta `DatabaseSeeder`, que carga los roles y las fichas de cliente antes de crear las cuentas, y después los medicamentos, pedidos y alertas de ejemplo.
 
-Usa `administrador` para gestionar usuarios y permisos, `operador` para consultar pedidos y enviar alertas, o `cliente` para ver y exportar los pedidos de Ana Maria. Los tres usan la contraseña inicial `password`.
+Usa `administrador` para gestionar usuarios y permisos, `operador` para consultar pedidos y enviar alertas, o `cliente` para ver y exportar los pedidos de Jose Luis Vargas. Los tres usan la contraseña inicial `password`.
 
 Las cuentas nuevas reciben el rol `cliente` por defecto. Para crear una cuenta de cliente, incluye el `customer_id` de su ficha. El administrador puede cambiar esa asociación con `PATCH /api/users/{id}`. Al cambiar el rol a `operador` o `administrador`, se elimina el vínculo.
 
@@ -156,7 +156,9 @@ Con el permiso `alerts.send`, llama a `POST /api/alerts/send` con el lote y los 
 
 Para correo, usa `MAIL_MAILER=smtp`, `MAIL_HOST=sandbox.smtp.mailtrap.io` y `MAIL_PORT=2525` en el `.env`. Rellena `MAIL_USERNAME` y `MAIL_PASSWORD` con las credenciales SMTP de tu sandbox. Mailtrap captura allí los mensajes de prueba.
 
-Para SMS, configura `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN` y `TWILIO_FROM` con una cuenta y un remitente habilitados en Twilio. El teléfono del cliente debe incluir el prefijo internacional. Si la configuración está en caché, ejecuta `docker compose exec app php artisan config:clear`.
+Para SMS, configura `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN` y `TWILIO_FROM`. Con una cuenta de prueba, usa el remitente asignado por Twilio, un destinatario verificado en formato internacional y `TWILIO_TRIAL_MODE=true`. Twilio selecciona el texto de demostración cuando la aplicación envía el identificador literal `sms_customer_support` en el campo `Body`. [Plantillas admitidas por Twilio](https://www.twilio.com/docs/usage/trials/try-out-sms#send-an-sms)
+
+Con una cuenta habilitada para texto personalizado, usa `TWILIO_TRIAL_MODE=false` para enviar el aviso de la farmacia con el número de lote. Después de cambiar el modo, ejecuta `docker compose exec app php artisan config:clear` y recarga la página. El cambio de modo conserva el historial de SMS del pedido.
 
 La respuesta incluye `deliveries` con el cliente, el canal y el resultado de cada intento. `sent` indica que el proveedor aceptó el mensaje. `already_sent` indica que las compras ya tenían registro para ese canal. Un `207` indica un envío parcial. Puedes repetir la selección para procesar los canales pendientes. Si falla la conexión después de enviar el mensaje, revisa el historial del proveedor antes de reintentar.
 

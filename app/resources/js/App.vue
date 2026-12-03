@@ -7,6 +7,8 @@ import OrderManagement from './components/OrderManagement.vue';
 import OrderWorkspace from './components/OrderWorkspace.vue';
 import RecordManager from './components/RecordManager.vue';
 
+defineProps({ smsTrialMode: Boolean });
+
 const base = '/pharmacovigilance/';
 const customerOrders = { id: 'my-orders', label: 'My orders', icon: 'orders', permissions: ['orders.own.read'] };
 const staffSections = [
@@ -73,7 +75,7 @@ watchEffect(() => {
     <AppLayout v-else :username="session.user.username" :sections="allowed" :active-id="page"
         @navigate="navigate" @sign-out="signOut">
         <p v-if="!active" role="alert" class="notice notice--error">You don’t have permission to access this section.</p>
-        <OrderWorkspace v-else-if="page === 'orders'" :session="session" :icon="active.icon" />
+        <OrderWorkspace v-else-if="page === 'orders'" :session="session" :icon="active.icon" :sms-trial-mode="smsTrialMode" />
         <OrderManagement v-else-if="page === 'manage-orders' || page === 'my-orders'" :key="page"
             :session="session" :icon="active.icon" :own-only="page === 'my-orders'" />
         <RecordManager v-else :key="page" :resource="page" :icon="active.icon" :session="session" @session-changed="signOut" />

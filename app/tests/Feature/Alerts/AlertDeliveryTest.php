@@ -37,11 +37,13 @@ class AlertDeliveryTest extends AlertTestCase
             ->assertJsonPath('data.sent_customers', 1)
             ->assertJsonPath('data.deliveries.0.status', 'sent')
             ->assertJsonPath('data.deliveries.0.channel', 'sms');
-        Http::assertSent(function (Request $request) {
+        $expectedBody = 'Your pharmacy has issued a safety alert for lot '.self::LOT.' in your purchase. '
+            .'Contact your pharmacy for guidance.';
+        Http::assertSent(function (Request $request) use ($expectedBody) {
             return $request->method() === 'POST'
                 && $request['To'] === self::PHONE
                 && $request['From'] === config('services.twilio.from')
-                && str_contains($request['Body'], self::LOT);
+                && $request['Body'] === $expectedBody;
         });
 
         $repeat = $this->sendAlert($orderIds, ['email', 'sms']);
@@ -69,6 +71,29 @@ class AlertDeliveryTest extends AlertTestCase
                 ]);
             }
         }
+    }
+
+    public function test_trial_sms_posts_the_literal_template_name_to_the_messages_endpoint(): void
+    {
+        config(['services.twilio.trial_mode' => true]);
+        $this->fakeAcceptedSms();
+        $orderId = $this->createOrder();
+
+        $response = $this->sendAlert([$orderId], ['sms']);
+
+        $response->assertOk()
+            ->assertJsonPath('data.deliveries.0.status', 'sent');
+        Http::assertSentCount(1);
+        [$request] = Http::recorded()->sole();
+        $expectedUrl = 'https://api.twilio.com/2010-04-01/Accounts/'.config('services.twilio.sid').'/Messages.json';
+        $this->assertSame($expectedUrl, $request->url());
+        $this->assertSame('POST', $request->method());
+        $this->assertTrue($request->isForm());
+        $this->assertSame(self::PHONE, $request['To']);
+        $this->assertSame(config('services.twilio.from'), $request['From']);
+        $this->assertSame('sms_customer_support', $request['Body']);
+        $this->assertArrayNotHasKey('ContentSid', $request->data());
+        $this->assertDatabaseHas('alerts', ['order_id' => $orderId, 'channel' => 'sms']);
     }
 
     public function test_retry_after_partial_failure_only_sends_the_failed_channel(): void
@@ -169,9 +194,10 @@ class AlertDeliveryTest extends AlertTestCase
         Http::assertSentCount(1);
     }
 
-    public function test_sms_without_configuration_is_rejected_before_contacting_the_provider(): void
+    #[DataProvider('missingProductionSmsSettings')]
+    public function test_sms_without_configuration_is_rejected_before_contacting_the_provider(string $setting): void
     {
-        config(['services.twilio.token' => null]);
+        config([$setting => null]);
         $orderId = $this->createOrder();
 
         $response = $this->sendAlert([$orderId], ['sms']);
@@ -180,6 +206,15 @@ class AlertDeliveryTest extends AlertTestCase
             ->assertJsonPath('errors.deliveries.0.status', 'not_configured');
         Http::assertNothingSent();
         $this->assertDatabaseCount('alerts', 0);
+    }
+
+    public static function missingProductionSmsSettings(): array
+    {
+        return [
+            'account SID' => ['services.twilio.sid'],
+            'auth token' => ['services.twilio.token'],
+            'sender' => ['services.twilio.from'],
+        ];
     }
 
     public function test_sms_without_a_valid_phone_is_rejected_before_contacting_the_provider(): void

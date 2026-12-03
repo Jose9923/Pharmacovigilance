@@ -25,6 +25,9 @@ class SmsService
         }
 
         $url = 'https://api.twilio.com/2010-04-01/Accounts/'.rawurlencode($sid).'/Messages.json';
+        $body = config('services.twilio.trial_mode')
+            ? 'sms_customer_support'
+            : "Your pharmacy has issued a safety alert for lot {$lot} in your purchase. Contact your pharmacy for guidance.";
 
         try {
             $response = Http::asForm()
@@ -36,7 +39,7 @@ class SmsService
                 ->post($url, [
                     'From' => $from,
                     'To' => $recipient,
-                    'Body' => "Your pharmacy has issued a safety alert for lot {$lot} in your purchase. Contact your pharmacy for guidance.",
+                    'Body' => $body,
                 ]);
         } catch (ConnectionException) {
             throw new AlertDeliveryException('Could not connect to the SMS provider.');

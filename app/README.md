@@ -28,6 +28,8 @@ Para probarlo en el navegador, abre [Pharmacovigilance](http://localhost:8083/ph
 
 En **Lot search**, abre **Send alert** y confirma con el botón de enviar. Si el cliente tiene teléfono, **Email** y **SMS** ya están seleccionados. El correo incluye el medicamento y el lote. Con `TWILIO_TRIAL_MODE=true`, el SMS usa la plantilla de atención al cliente `sms_customer_support`. Si el cliente no tiene teléfono, se envía solo el correo.
 
+Para alertar a varios compradores, marca los pedidos en **Lot search**. Puedes marcar una página completa y seguir seleccionando en otras páginas de la misma búsqueda. Pulsa **Alert selected**, revisa el número de pedidos y clientes y confirma los canales. Un cliente con varios pedidos en la selección recibe una alerta por canal. Si algún envío falla, puedes reintentar los pendientes.
+
 El menú incluye las bandejas **Customers**, **Medications**, **Orders** y **Users**. Cada bandeja tiene un formulario de creación y acciones para ver, editar y eliminar registros según los permisos de la cuenta. En **Orders**, elige el cliente, la fecha y al menos un medicamento por nombre y lote. **View** muestra los datos del pedido. Desde **Edit** puedes agregar o cambiar medicamentos y, con permiso de eliminación, quitar líneas. El pedido debe conservar al menos una línea.
 
 Las tres cuentas de demostración usan la contraseña inicial `password`. Al entrar como `cliente` se abre **My orders**, con las compras de Jose Luis Vargas. Desde allí puedes abrir un pedido o descargar todos sus pedidos en CSV. El `operador` gestiona clientes, medicamentos y pedidos y puede enviar alertas. El `administrador` tiene además acceso a **Users** y a las acciones de eliminación.

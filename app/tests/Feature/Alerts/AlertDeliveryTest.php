@@ -73,6 +73,64 @@ class AlertDeliveryTest extends AlertTestCase
         }
     }
 
+    public function test_bulk_alert_sends_one_email_and_one_sms_per_customer_across_multiple_orders(): void
+    {
+        $this->fakeAcceptedSms();
+        $otherCustomer = Customer::query()->create([
+            'name' => 'Second customer',
+            'email' => 'second@example.test',
+            'phone' => '+12025550125',
+        ]);
+        $orderIds = [
+            $this->createOrder($this->customer),
+            $this->createOrder($otherCustomer),
+            $this->createOrder($this->customer),
+        ];
+        $channels = ['email', 'sms'];
+
+        $first = $this->sendAlert($orderIds, $channels);
+
+        $first->assertOk()
+            ->assertJsonPath('data.sent_customers', 2)
+            ->assertJsonPath('data.skipped_customers', 0)
+            ->assertJsonPath('data.failed_customers', 0);
+        $recipients = [];
+        foreach ($this->sentEmails() as $message) {
+            $to = $message->getOriginalMessage()->getTo();
+            $this->assertCount(1, $to);
+            $recipients[] = $to[0]->getAddress();
+        }
+        $this->assertEqualsCanonicalizing([$this->customer->email, $otherCustomer->email], $recipients);
+        Http::assertSentCount(2);
+        foreach ([$this->customer, $otherCustomer] as $customer) {
+            Http::assertSent(fn (Request $request) => $request['To'] === $customer->phone);
+        }
+        $this->assertDatabaseCount('alerts', 6);
+        foreach ($orderIds as $orderId) {
+            foreach ($channels as $channel) {
+                $this->assertDatabaseHas('alerts', ['order_id' => $orderId, 'channel' => $channel]);
+            }
+        }
+
+        $repeat = $this->sendAlert($orderIds, $channels);
+
+        $repeat->assertOk()
+            ->assertJsonPath('data.sent_customers', 0)
+            ->assertJsonPath('data.skipped_customers', 2)
+            ->assertJsonPath('data.failed_customers', 0);
+        foreach ([[$first, 'sent'], [$repeat, 'already_sent']] as [$response, $status]) {
+            $this->assertEqualsCanonicalizing([
+                ['customer_id' => $this->customer->id, 'channel' => 'email', 'status' => $status],
+                ['customer_id' => $this->customer->id, 'channel' => 'sms', 'status' => $status],
+                ['customer_id' => $otherCustomer->id, 'channel' => 'email', 'status' => $status],
+                ['customer_id' => $otherCustomer->id, 'channel' => 'sms', 'status' => $status],
+            ], $response->json('data.deliveries'));
+        }
+        $this->assertCount(2, $this->sentEmails());
+        Http::assertSentCount(2);
+        $this->assertDatabaseCount('alerts', 6);
+    }
+
     public function test_trial_sms_posts_the_literal_template_name_to_the_messages_endpoint(): void
     {
         config(['services.twilio.trial_mode' => true]);

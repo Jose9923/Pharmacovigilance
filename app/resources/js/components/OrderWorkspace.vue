@@ -2,6 +2,7 @@
 import BaseButton from './BaseButton.vue';
 import { computed, onBeforeUnmount, reactive, ref, watch } from 'vue';
 import { api, downloadOrders } from '../api.js';
+import AlertDialog from './AlertDialog.vue';
 import OrderDialog from './OrderDialog.vue';
 import OrdersTable from './OrdersTable.vue';
 import ViewHeading from './ViewHeading.vue';
@@ -26,6 +27,8 @@ const today = isoDate(new Date());
 const draft = reactive({ lot: '951357', start_date: windowStart(today), end_date: today });
 const appliedFilters = ref(null);
 const orders = ref([]);
+const selectedOrders = reactive(new Map());
+const selectedIds = computed(() => new Set(selectedOrders.keys()));
 const medications = ref([]);
 const pagination = ref(null);
 const loading = ref(false);
@@ -65,12 +68,16 @@ async function loadOrders(filters, page, searchMedications) {
         if (page > result.pagination.last_page) return loadOrders(filters, result.pagination.last_page, searchMedications);
 
         orders.value = result.data;
+        for (const order of result.data) {
+            if (selectedOrders.has(order.id)) selectedOrders.set(order.id, order);
+        }
         pagination.value = result.pagination;
         if (medicationResult) medications.value = medicationResult.data;
         appliedFilters.value = filters;
     } catch (exception) {
         if (!request.signal.aborted) {
             error.value = exception.message || 'Could not load the orders.';
+            selectedOrders.clear();
             orders.value = [];
             medications.value = [];
             pagination.value = null;
@@ -95,6 +102,7 @@ function search() {
         return;
     }
     const filters = { lot, start_date: start, end_date: end };
+    selectedOrders.clear();
     Object.assign(draft, filters);
     loadOrders(filters, 1, true);
 }
@@ -118,13 +126,27 @@ async function exportResults() {
     }
 }
 
-function openDialog(mode, order) {
-    if (loading.value || !appliedFilters.value) return;
-    if (mode === 'alert' && (!canAlert.value || filtersChanged.value)) return;
+function selectOrders(rows, checked) {
+    if (!canAlert.value || !appliedFilters.value || loading.value || filtersChanged.value) return;
+    for (const order of rows) {
+        if (checked) selectedOrders.set(order.id, order);
+        else selectedOrders.delete(order.id);
+    }
+}
+
+function openDialog(mode, order = null) {
+    if (!canRead.value || loading.value || !appliedFilters.value) return;
+    if (mode === 'alert') {
+        if (!canAlert.value || filtersChanged.value) return;
+        const recipients = order ? [order] : Array.from(selectedOrders.values());
+        if (recipients.length) dialog.value = { mode, orders: recipients, bulk: !order };
+        return;
+    }
     dialog.value = { mode, order };
 }
 
 function alertSent(message) {
+    if (dialog.value?.bulk) selectedOrders.clear();
     dialog.value = null;
     notice.value = message;
 }
@@ -133,6 +155,7 @@ watch(canRead, (hasPermission) => {
     if (hasPermission) search();
     else {
         activeRequest?.abort();
+        selectedOrders.clear();
         dialog.value = null;
         appliedFilters.value = null;
         orders.value = [];
@@ -142,7 +165,10 @@ watch(canRead, (hasPermission) => {
 }, { immediate: true });
 
 watch(canAlert, (hasPermission) => {
-    if (!hasPermission && dialog.value?.mode === 'alert') dialog.value = null;
+    if (!hasPermission) {
+        selectedOrders.clear();
+        if (dialog.value?.mode === 'alert') dialog.value = null;
+    }
 });
 
 onBeforeUnmount(() => activeRequest?.abort());
@@ -184,21 +210,34 @@ onBeforeUnmount(() => activeRequest?.abort());
                             <template v-if="medications.length"> · {{ medications.map(medication => medication.name).join(', ') }}</template>
                         </p>
                     </div>
-                    <BaseButton action="export" :title="exporting ? 'Exporting…' : 'Export CSV'"
-                        :aria-busy="exporting" :disabled="!orders.length || loading || exporting || filtersChanged" @click="exportResults" />
+                    <div class="results-actions">
+                        <template v-if="canAlert">
+                            <span v-if="selectedOrders.size" class="selection-count" role="status">
+                                {{ selectedOrders.size }} {{ selectedOrders.size === 1 ? 'order' : 'orders' }} selected
+                            </span>
+                            <BaseButton v-if="selectedOrders.size" action="close" title="Clear selection"
+                                :disabled="loading" @click="selectedOrders.clear()" />
+                            <BaseButton action="alert" title="Alert selected" show-label
+                                :disabled="!selectedOrders.size || loading || filtersChanged" @click="openDialog('alert')" />
+                        </template>
+                        <BaseButton action="export" :title="exporting ? 'Exporting…' : 'Export CSV'"
+                            :aria-busy="exporting" :disabled="!orders.length || loading || exporting || filtersChanged" @click="exportResults" />
+                    </div>
                 </div>
                 <p v-if="filtersChanged && !loading" class="filter-reminder" role="status">
                     Select Search to apply the new lot number or dates.
                 </p>
                 <p v-if="loading" class="results-message" role="status">Searching orders…</p>
                 <OrdersTable v-else-if="pagination" :orders="orders" :pagination="pagination" :can-alert="canAlert"
-                    :filters-changed="Boolean(filtersChanged)" @page="changePage" @open="openDialog" />
+                    :selected-ids="selectedIds" :filters-changed="Boolean(filtersChanged)"
+                    @select-orders="selectOrders" @page="changePage" @open="openDialog" />
             </section>
         </template>
     </div>
 
-    <OrderDialog v-if="dialog" :mode="dialog.mode" :order="dialog.order" :filters="appliedFilters" :sms-trial-mode="smsTrialMode"
+    <AlertDialog v-if="dialog?.mode === 'alert'" :orders="dialog.orders" :filters="appliedFilters" :sms-trial-mode="smsTrialMode"
         @close="dialog = null" @sent="alertSent" />
+    <OrderDialog v-else-if="dialog" :mode="dialog.mode" :order="dialog.order" @close="dialog = null" />
 </template>
 
 <style scoped>
@@ -210,7 +249,9 @@ onBeforeUnmount(() => activeRequest?.abort());
 .search-fields .field, .search-fields input { min-width: 0; }
 .search-button { justify-self: end; }
 .results-panel { overflow: hidden; }
-.results-heading { padding: 14px var(--table-inset); display: flex; align-items: center; justify-content: space-between; gap: 15px; background: #f6f8fa; }
+.results-heading { padding: 14px var(--table-inset); display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 15px; background: #f6f8fa; }
+.results-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.selection-count { color: var(--muted); font-size: .9rem; }
 .applied-lot { margin: 5px 0 0; color: var(--muted); font-size: .9rem; overflow-wrap: anywhere; }
 .applied-lot strong { font-weight: 600; color: var(--ink); }
 .results-message { margin: 0; padding: 30px 20px; text-align: center; color: var(--muted); border-top: 1px solid var(--border); }

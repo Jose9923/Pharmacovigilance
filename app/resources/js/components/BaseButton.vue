@@ -5,6 +5,7 @@ defineProps({
     action: { type: String, required: true },
     title: { type: String, required: true },
     type: { type: String, default: 'button' },
+    showLabel: Boolean,
 });
 
 const variants = {
@@ -31,9 +32,9 @@ const variants = {
 
 <template>
     <button :type="type" :title="title" :aria-label="title" class="btn"
-        :class="['btn--' + variants[action], { 'btn--icon': action !== 'login' }]">
+        :class="['btn--' + variants[action], { 'btn--icon': action !== 'login' && !showLabel }]">
         <AppIcon v-if="action !== 'login'" :name="action" :size="19" />
-        <template v-else>{{ title }}</template>
+        <template v-if="action === 'login' || showLabel">{{ title }}</template>
     </button>
 </template>
 

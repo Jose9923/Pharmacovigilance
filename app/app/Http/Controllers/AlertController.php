@@ -85,6 +85,7 @@ class AlertController extends Controller
                 $data['channels'] ?? ['email'],
                 $data['subject'] ?? null,
                 $data['body'] ?? null,
+                $request->safe()->only(['start_date', 'end_date']),
             );
 
             if ($result['failed_customers'] === 0) {

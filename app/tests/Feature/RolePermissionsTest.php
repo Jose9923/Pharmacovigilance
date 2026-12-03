@@ -94,7 +94,7 @@ class RolePermissionsTest extends TestCase
             ->assertCreated()->json('data.id');
         $medicationId = $this->postJson('/api/medications', ['name' => 'Medicamento', 'lot_number' => 'A-101'])
             ->assertCreated()->json('data.id');
-        $orderId = $this->postJson('/api/orders', ['customer_id' => $customerId, 'purchase_date' => '2024-01-10'])
+        $orderId = $this->postJson('/api/orders', ['customer_id' => $customerId, 'purchase_date' => date('Y-m-d')])
             ->assertCreated()->json('data.id');
         $this->postJson('/api/order-items', ['order_id' => $orderId, 'medication_id' => $medicationId])->assertCreated();
         $this->getJson('/api/orders/'.$orderId)->assertOk();

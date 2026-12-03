@@ -2,7 +2,7 @@
 
 Esta configuración añade PHP-FPM, Composer, Nginx, MySQL y Node a una aplicación Laravel existente. Los correos de prueba se reciben en Mailtrap Sandbox.
 
-Los archivos se copian a la raíz de la aplicación, donde están `artisan`, `composer.json` y `package.json`. Este paquete no contiene la aplicación Laravel ni implementa sus módulos.
+Ejecuta los comandos desde `app/`, donde están `artisan`, `composer.json` y `compose.yaml`. Para probar un envío de principio a fin, sigue la [demostración del lote 951357](README.md).
 
 ## 1. Requisitos del computador
 
@@ -28,7 +28,7 @@ En todos los pasos siguientes, trabajar desde la raíz de la aplicación Laravel
 | `compose.yaml` | Define servicios, puertos, volúmenes y orden de arranque. |
 | `docker/nginx/default.conf` | Sirve `public` y envía PHP al servicio `app`. |
 | `.dockerignore` | Excluye dependencias, secretos y archivos generados del contexto de build. |
-| `docker/env.local.example` | Valores que se deben incorporar al `.env` de Laravel. |
+| `.env.example` | Plantilla para los servicios de este repositorio. |
 
 La versión base propuesta es PHP 8.4. Comprobar los requisitos de `composer.json` y `composer.lock`; si exigen otra versión, ajustar `PHP_VERSION` en `.env` antes de construir. Node 24 es la base propuesta para las dependencias del frontend; revisar `package.json`, su campo `engines` si existe y el archivo de bloqueo.
 
@@ -50,9 +50,7 @@ Bash:
 if [ ! -f .env ]; then cp .env.example .env; fi
 ```
 
-Incorporar los valores de `docker/env.local.example` actualizando las variables existentes, sin duplicarlas y conservando otras variables de la aplicación. Ese archivo de ejemplo no se carga automáticamente. Conservar `APP_KEY` si ya tiene un valor.
-
-Las contraseñas incluidas son ejemplos para desarrollo local. `DB_USERNAME` corresponde a un usuario normal de MySQL, no a root. Las variables `DB_ROOT_PASSWORD`, `DB_DATABASE`, `DB_USERNAME` y `DB_PASSWORD` deben existir antes de ejecutar Compose.
+Utiliza los valores de `.env.example`. En este entorno local, Laravel se conecta a la base `pharmacovigilance` en `mysql:3306` con `DB_USERNAME=root` y `DB_PASSWORD` vacío. Nginx publica el puerto `8083` y MySQL el `3307`, ambos en la interfaz local.
 
 Se propone caché y sesiones en archivos, y `QUEUE_CONNECTION=sync` para procesar los trabajos inmediatamente durante la puesta en marcha. Se incluyen `CACHE_STORE` y `CACHE_DRIVER` para cubrir convenciones de distintas versiones; el archivo `config/cache.php` determina cuál utiliza el proyecto.
 
@@ -107,7 +105,7 @@ Limpiar la configuración anterior:
 docker compose exec app php artisan config:clear
 ```
 
-Solo si `APP_KEY` está vacía, generar la clave de esta instalación:
+En un clon nuevo, genera una clave propia después de copiar la plantilla. Conserva la clave en instalaciones que ya tengan datos:
 
 ```bash
 docker compose exec app php artisan key:generate
@@ -122,11 +120,11 @@ docker compose exec app php artisan jwt:secret --always-no --quiet
 Ejecutar las migraciones existentes:
 
 ```bash
-docker compose exec app php artisan migrate
+docker compose exec app php artisan migrate --seed
 docker compose exec app php artisan migrate:status
 ```
 
-Estas migraciones crean las tablas definidas por el proyecto; la configuración Docker no implementa las entidades del módulo.
+La migración crea las tablas de la aplicación y `--seed` carga las cuentas, clientes, medicamentos, pedidos y alertas de ejemplo.
 
 Para cargar solo las cuentas de ejemplo, ejecuta `docker compose exec app php artisan db:seed --class=UserSeeder`. Se crean `demo.admin` (administrador), `demo.operador` (operador) y `demo.farmacia` (consulta), las tres con la contraseña inicial `password`. Las cuentas existentes conservan su rol y su contraseña al repetir la carga.
 
@@ -146,13 +144,13 @@ Por ejemplo, enviar `{"permissions":["operations.read","alerts.send"]}` a `PUT /
 
 ### Enviar alertas por correo y SMS
 
-Con el permiso `alerts.send`, llama a `POST /api/alerts/send` con un lote y los pedidos afectados. Omite `channels` para enviar únicamente correo o selecciona los canales de forma explícita.
+Con el permiso `alerts.send`, llama a `POST /api/alerts/send` con el lote y los identificadores que devolvió la búsqueda. Si elegiste un intervalo, incluye los mismos `start_date` y `end_date`. Al omitir `channels` se utiliza el correo. El siguiente ejemplo ilustra el formato:
 
 ```json
 {"lot":"951357","order_ids":[1],"channels":["email","sms"],"subject":"Aviso sobre el lote 951357","body":"Comuníquese con la farmacia por el lote 951357 de su compra."}
 ```
 
-`subject` y `body` son opcionales y solo afectan al correo. Puedes pasar cualquiera de los dos. Si omites `subject`, el asunto será «Alerta de farmacovigilancia». Si omites `body`, la plantilla incluye el cliente, el lote y los medicamentos de su compra. Un cuerpo personalizado se envía como texto y admite saltos de línea.
+`subject` y `body` son opcionales y solo afectan al correo. El asunto predeterminado es «Alerta de farmacovigilancia». La plantilla incluye el cliente, el lote, los medicamentos y la indicación de contactar a la farmacia. El texto de `body` se añade a esa información y admite saltos de línea.
 
 Para correo, usa `MAIL_MAILER=smtp`, `MAIL_HOST=sandbox.smtp.mailtrap.io` y `MAIL_PORT=2525` en el `.env`. Rellena `MAIL_USERNAME` y `MAIL_PASSWORD` con las credenciales SMTP de tu sandbox. Mailtrap captura allí los mensajes de prueba.
 
@@ -194,11 +192,11 @@ Para trabajar inicialmente con recursos compilados, repetir `npm run build` al c
 
 | Servicio | Dirección |
 | --- | --- |
-| Aplicación | http://localhost:8080 |
+| Aplicación | http://localhost:8083 |
 | MySQL desde HeidiSQL/DBeaver | Host `127.0.0.1`, puerto `3307` |
 | MySQL desde Laravel | Host `mysql`, puerto `3306` |
 
-MySQL usa la base `pharmacovigilance`, el usuario `pharma` y la contraseña local indicada en `.env`. Los servicios publicados se limitan a la interfaz local `127.0.0.1`.
+Los servicios publicados se limitan a la interfaz local `127.0.0.1`.
 
 ## 8. Uso cotidiano
 
@@ -243,7 +241,7 @@ Iniciar Vite desde otra terminal y dejarla abierta:
 docker compose run --rm --service-ports node npm run dev
 ```
 
-`--service-ports` publica el puerto 5173 configurado. Continuar abriendo la aplicación en http://localhost:8080. Si los cambios en archivos de Windows no se detectan, añadir `watch: { usePolling: true }` dentro de `server`. Al terminar, detener Vite con Ctrl+C. Si un cierre abrupto deja `public/hot`, eliminarlo como se indica en el paso 6 antes de volver a `npm run build`.
+`--service-ports` publica el puerto 5173 configurado. Continuar abriendo la aplicación en http://localhost:8083. Si los cambios en archivos de Windows no se detectan, añadir `watch: { usePolling: true }` dentro de `server`. Al terminar, detener Vite con Ctrl+C. Si un cierre abrupto deja `public/hot`, eliminarlo como se indica en el paso 6 antes de volver a `npm run build`.
 
 ## 10. Problemas concretos
 
@@ -251,7 +249,7 @@ docker compose run --rm --service-ports node npm run dev
 | --- | --- |
 | No se encuentra `artisan` o `composer.json` | Los archivos Docker deben estar en la raíz de una aplicación Laravel existente. |
 | Docker no responde | Abrir Docker Desktop y verificar `docker info`. |
-| Variable DB obligatoria ausente | Actualizar `.env` con los valores de `docker/env.local.example`. |
+| Variable DB obligatoria ausente | Revisar `DB_DATABASE` y la conexión en `.env` frente a `.env.example`. |
 | Error de PHP o extensiones | Leer `composer check-platform-reqs`, ajustar el Dockerfile y reconstruir. |
 | MySQL no está saludable | Consultar `docker compose logs mysql`; comprobar usuario, contraseña y base. |
 | Puerto ocupado | Cambiar `APP_PORT` o `FORWARD_DB_PORT` en `.env` y ejecutar `docker compose up -d`. Si cambia APP_PORT, actualizar APP_URL. |
@@ -267,7 +265,7 @@ Guardar los archivos Docker, el código Laravel, `composer.json`, `composer.lock
 
 Mantener `.env`, `vendor` y `node_modules` fuera de Git. Revisar y conservar el `.gitignore` que trae Laravel; este paquete no lo reemplaza. Si se descarga este paquete como ZIP, no es necesario agregar el ZIP al repositorio.
 
-Después de clonar, copiar `.env.example` a `.env`, comprobar sus valores y repetir desde el paso 4. El archivo `docker/env.local.example` sirve como referencia al actualizarlo.
+Después de clonar, copiar `.env.example` a `.env`, comprobar sus valores y repetir desde el paso 4.
 
 ## Referencias oficiales
 

@@ -7,6 +7,7 @@ use App\Models\Customer;
 use App\Models\Medication;
 use App\Models\Order;
 use App\Models\OrderItem;
+use App\Services\PurchaseDateRange;
 use Illuminate\Database\Eloquent\Collection as EloquentCollection;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Collection;
@@ -78,9 +79,9 @@ class AlertRepository
         return $alerts->exists();
     }
 
-    public function ordersForLot(string $lot, array $orderIds): Collection
+    public function ordersForLot(string $lot, array $orderIds, PurchaseDateRange $range): Collection
     {
-        return $this->purchasesForLot($lot, $orderIds)
+        return $this->purchasesForLot($lot, $orderIds, $range)
             ->select('orders.id', 'orders.customer_id')
             ->distinct()
             ->get();
@@ -91,9 +92,9 @@ class AlertRepository
         return Customer::query()->lockForUpdate()->findOrFail($customerId);
     }
 
-    public function pendingPurchases(int $customerId, string $lot, array $orderIds, string $channel): Collection
+    public function pendingPurchases(int $customerId, string $lot, array $orderIds, string $channel, PurchaseDateRange $range): Collection
     {
-        return $this->purchasesForLot($lot, $orderIds)
+        return $this->purchasesForLot($lot, $orderIds, $range)
             ->where('orders.customer_id', $customerId)
             ->whereNotExists(function (Builder $query) use ($channel) {
                 $query->selectRaw('1')->from('alerts')
@@ -127,12 +128,14 @@ class AlertRepository
         Alert::query()->insert($rows);
     }
 
-    private function purchasesForLot(string $lot, array $orderIds): Builder
+    private function purchasesForLot(string $lot, array $orderIds, PurchaseDateRange $range): Builder
     {
         return DB::table('order_items')
             ->join('orders', 'orders.id', '=', 'order_items.order_id')
             ->join('medications', 'medications.id', '=', 'order_items.medication_id')
             ->whereIn('orders.id', $orderIds)
+            ->where('orders.purchase_date', '>=', $range->start)
+            ->where('orders.purchase_date', '<', $range->endExclusive)
             ->where('medications.lot_number', $lot);
     }
 }

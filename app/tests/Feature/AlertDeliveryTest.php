@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Models\Customer;
 use App\Models\Medication;
 use App\Models\User;
+use DateTimeImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Request;
 use Illuminate\Mail\Events\MessageSending;
@@ -117,8 +118,11 @@ class AlertDeliveryTest extends TestCase
     public function test_custom_multiline_body_is_plain_text_and_keeps_the_default_subject(): void
     {
         $body = "Consulte <indicaciones> & horarios.\nLlame a la farmacia.";
+        $this->medication->update(['name' => 'Producto Alfa']);
+        $secondMedication = Medication::query()->create(['name' => 'Producto Beta', 'lot_number' => self::LOT]);
+        $orders = [$this->order(), $this->order(medication: $secondMedication)];
         $this->postJson('/api/alerts/send', [
-            'lot' => self::LOT, 'order_ids' => [$this->order()], 'body' => $body,
+            'lot' => self::LOT, 'order_ids' => $orders, 'body' => $body,
         ])->assertOk();
 
         $email = Mail::mailer('array')->getSymfonyTransport()->messages()->sole()->getOriginalMessage();
@@ -129,6 +133,84 @@ class AlertDeliveryTest extends TestCase
             $email->getHtmlBody(),
         );
         $this->assertStringNotContainsString('<indicaciones>', $email->getHtmlBody());
+        foreach ([$email->getTextBody(), $email->getHtmlBody()] as $version) {
+            $this->assertStringContainsString('La farmacia ha emitido una alerta sobre el lote', $version);
+            $this->assertStringContainsString(self::LOT, $version);
+            $this->assertStringContainsString('Producto Alfa', $version);
+            $this->assertStringContainsString('Producto Beta', $version);
+            $this->assertStringContainsString('Comuníquese con la farmacia', $version);
+        }
+    }
+
+    #[DataProvider('purchaseRanges')]
+    public function test_search_and_delivery_include_the_same_purchase_dates(array $filters, string $first, string $last): void
+    {
+        $firstDay = new DateTimeImmutable($first);
+        $lastDay = new DateTimeImmutable($last);
+        $startOrder = $this->order(purchasedAt: $firstDay->format('Y-m-d 00:00:00'));
+        $endOrder = $this->order(purchasedAt: $lastDay->format('Y-m-d 23:59:59'));
+        $otherCustomer = Customer::query()->create(['name' => 'Otra cliente', 'email' => 'otra@example.test', 'phone' => self::PHONE]);
+        $outsideMedication = Medication::query()->create(['name' => 'Otro producto', 'lot_number' => self::LOT]);
+        $excluded = [
+            $this->order($otherCustomer, $firstDay->modify('-1 day')->format('Y-m-d 23:59:59'), $outsideMedication),
+            $this->order($otherCustomer, $lastDay->modify('+1 day')->format('Y-m-d 00:00:00'), $outsideMedication),
+        ];
+        $filters['lot'] = self::LOT;
+        $query = http_build_query($filters);
+        $found = $this->getJson('/api/orders?'.$query)->assertOk()->json('data');
+        $foundIds = array_column($found, 'id');
+        $this->assertEqualsCanonicalizing([$startOrder, $endOrder], $foundIds);
+        $this->getJson('/api/medications/search?'.$query)->assertOk()
+            ->assertJsonCount(1, 'data')->assertJsonPath('data.0.id', $this->medication->id);
+
+        Http::fake();
+        foreach ($excluded as $outsideOrder) {
+            $this->postJson('/api/alerts/send', $filters + [
+                'order_ids' => [$startOrder, $outsideOrder], 'channels' => ['email', 'sms'],
+            ])->assertUnprocessable()->assertJsonValidationErrors('order_ids');
+        }
+        $this->assertCount(0, Mail::mailer('array')->getSymfonyTransport()->messages());
+        Http::assertNothingSent();
+        $this->assertDatabaseCount('alerts', 0);
+
+        $this->postJson('/api/alerts/send', $filters + ['order_ids' => $foundIds])->assertOk()
+            ->assertJsonPath('data.sent_customers', 1);
+        $this->assertDatabaseCount('alerts', 2);
+        foreach ($foundIds as $orderId) {
+            $this->assertDatabaseHas('alerts', ['order_id' => $orderId, 'channel' => 'email']);
+        }
+    }
+
+    public static function purchaseRanges(): array
+    {
+        return [
+            'default thirty calendar days' => [[], 'today -29 days', 'today'],
+            'historical inclusive range' => [['start_date' => '2024-02-28', 'end_date' => '2024-02-29'], '2024-02-28', '2024-02-29'],
+            'thirty days ending on a supplied date' => [['end_date' => '2024-02-29'], '2024-01-31', '2024-02-29'],
+            'supplied start through today' => [['start_date' => '2024-03-01'], '2024-03-01', 'today'],
+        ];
+    }
+
+    #[DataProvider('invalidPurchaseRanges')]
+    public function test_invalid_purchase_ranges_are_rejected_by_search_and_delivery(array $filters, string $error): void
+    {
+        $filters['lot'] = self::LOT;
+        foreach (['/api/orders', '/api/medications/search'] as $path) {
+            $this->getJson($path.'?'.http_build_query($filters))->assertUnprocessable()->assertJsonValidationErrors($error);
+        }
+        $this->postJson('/api/alerts/send', $filters + ['order_ids' => [$this->order()]])
+            ->assertUnprocessable()->assertJsonValidationErrors($error);
+        $this->assertCount(0, Mail::mailer('array')->getSymfonyTransport()->messages());
+        $this->assertDatabaseCount('alerts', 0);
+    }
+
+    public static function invalidPurchaseRanges(): array
+    {
+        return [
+            'inverted range' => [['start_date' => '2024-03-01', 'end_date' => '2024-02-29'], 'end_date'],
+            'invalid start' => [['start_date' => '2024-02-30'], 'start_date'],
+            'invalid end' => [['end_date' => '29/02/2024'], 'end_date'],
+        ];
     }
 
     #[DataProvider('subjectLineBreaks')]
@@ -261,10 +343,10 @@ class AlertDeliveryTest extends TestCase
         return ['empty' => [[]], 'string' => ['email'], 'unknown' => [['email', 'fax']], 'duplicate' => [['sms', 'sms']]];
     }
 
-    private function order(?Customer $customer = null): int
+    private function order(?Customer $customer = null, ?string $purchasedAt = null, ?Medication $medication = null): int
     {
-        $order = ($customer ?? $this->customer)->orders()->create(['purchase_date' => '2026-05-01']);
-        $order->items()->create(['medication_id' => $this->medication->id]);
+        $order = ($customer ?? $this->customer)->orders()->create(['purchase_date' => $purchasedAt ?? date('Y-m-d')]);
+        $order->items()->create(['medication_id' => ($medication ?? $this->medication)->id]);
 
         return $order->id;
     }

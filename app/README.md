@@ -1,58 +1,82 @@
-<p align="center"><a href="https://laravel.com" target="_blank"><img src="https://raw.githubusercontent.com/laravel/art/master/logo-lockup/5%20SVG/2%20CMYK/1%20Full%20Color/laravel-logolockup-cmyk-red.svg" width="400" alt="Laravel Logo"></a></p>
+# Sistema de alertas de farmacovigilancia
 
-<p align="center">
-<a href="https://github.com/laravel/framework/actions"><img src="https://github.com/laravel/framework/workflows/tests/badge.svg" alt="Build Status"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/dt/laravel/framework" alt="Total Downloads"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/v/laravel/framework" alt="Latest Stable Version"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/l/laravel/framework" alt="License"></a>
-</p>
+API de Laravel para identificar a quienes compraron un lote de medicamentos, consultar sus pedidos y enviarles una alerta. La demostración recorre el lote `951357` desde el inicio de sesión hasta la verificación del correo en Mailtrap.
 
-## About Laravel
+## Levantar el proyecto
 
-Laravel is a web application framework with expressive, elegant syntax. We believe development must be an enjoyable and creative experience to be truly fulfilling. Laravel takes the pain out of development by easing common tasks used in many web projects, such as:
-
-- [Simple, fast routing engine](https://laravel.com/docs/routing).
-- [Powerful dependency injection container](https://laravel.com/docs/container).
-- Multiple back-ends for [session](https://laravel.com/docs/session) and [cache](https://laravel.com/docs/cache) storage.
-- Expressive, intuitive [database ORM](https://laravel.com/docs/eloquent).
-- Database agnostic [schema migrations](https://laravel.com/docs/migrations).
-- [Robust background job processing](https://laravel.com/docs/queues).
-- [Real-time event broadcasting](https://laravel.com/docs/broadcasting).
-
-Laravel is accessible, powerful, and provides tools required for large, robust applications.
-
-## Learning Laravel
-
-Laravel has the most extensive and thorough [documentation](https://laravel.com/docs) and video tutorial library of all modern web application frameworks, making it a breeze to get started with the framework.
-
-In addition, [Laracasts](https://laracasts.com) contains thousands of video tutorials on a range of topics including Laravel, modern PHP, unit testing, and JavaScript. Boost your skills by digging into our comprehensive video library.
-
-You can also watch bite-sized lessons with real-world projects on [Laravel Learn](https://laravel.com/learn), where you will be guided through building a Laravel application from scratch while learning PHP fundamentals.
-
-## Agentic Development
-
-Laravel's predictable structure and conventions make it ideal for AI coding agents like Claude Code, Cursor, and GitHub Copilot. Install [Laravel Boost](https://laravel.com/docs/ai) to supercharge your AI workflow:
+En un clon nuevo, abre una terminal Bash o WSL en la carpeta `app/` y ejecuta estos comandos con Docker y el complemento Compose instalados.
 
 ```bash
-composer require laravel/boost --dev
-
-php artisan boost:install
+cp .env.example .env
+docker compose build app
+docker compose run --rm --no-deps app composer install
+docker compose up -d
+docker compose exec app php artisan key:generate
+docker compose exec app php artisan jwt:secret --always-no --quiet
+docker compose exec app php artisan migrate --seed
 ```
 
-Boost provides your agent 15+ tools and skills that help agents build Laravel applications while following best practices.
+La API queda en `http://localhost:8083/api`. Compose usa PHP 8.4, Nginx y MySQL 8.4. En instalaciones existentes, conserva el `.env`, las claves y el volumen de datos. Los detalles de puertos y permisos de archivos están en la [guía de Docker](README_DOCKER.md).
 
-## Contributing
+Para ver los correos, abre tu sandbox de Mailtrap y copia sus credenciales SMTP en `MAIL_USERNAME` y `MAIL_PASSWORD` del `.env` local. La plantilla ya usa `MAIL_MAILER=smtp`, `MAIL_HOST=sandbox.smtp.mailtrap.io` y `MAIL_PORT=2525`. Si cambias la configuración, ejecuta `docker compose exec app php artisan config:clear`. Los mensajes de esta demo quedan en el sandbox.
 
-Thank you for considering contributing to the Laravel framework! The contribution guide can be found in the [Laravel documentation](https://laravel.com/docs/contributions).
+## Demostración del lote 951357
 
-## Code of Conduct
+Ejecuta los bloques en la misma terminal Bash con `curl` y `jq`. El seeder crea tres cuentas locales con la contraseña de prueba `password`. Usa `demo.operador` para buscar y enviar, `demo.farmacia` para probar el acceso de consulta y `demo.admin` para administrar usuarios y permisos.
 
-In order to ensure that the Laravel community is welcoming to all, please review and abide by the [Code of Conduct](https://laravel.com/docs/contributions#code-of-conduct).
+**1. Iniciar sesión.** Guarda el JWT devuelto en `data.access_token` y úsalo como Bearer en las peticiones siguientes. Para renovarlo, llama a `POST /api/refresh` con ese Bearer y sustituye el token por el nuevo.
 
-## Security Vulnerabilities
+```bash
+api=http://localhost:8083/api
+token=$(curl -fsS "$api/login" --json '{"username":"demo.operador","password":"password"}' | jq -er '.data.access_token')
+auth=(-H "Authorization: Bearer $token" -H 'Accept: application/json')
+```
 
-If you discover a security vulnerability within Laravel, please send an e-mail to Taylor Otwell via [taylor@laravel.com](mailto:taylor@laravel.com). All security vulnerabilities will be promptly addressed.
+**2. Buscar el lote y consultar un pedido.** Tras una carga nueva, la búsqueda por defecto incluye el pedido de Ana Demo, que compró hace 5 días. El intervalo explícito de 60 días incluye también a Luis Demo, que compró hace 45 días. Marta compró otro lote. Si los datos se cargaron hace tiempo, ajusta las fechas al período de esas compras.
 
-## License
+```bash
+lot=951357
+curl -fsS "${auth[@]}" "$api/orders?lot=$lot" | jq '.data'
 
-The Laravel framework is open-sourced software licensed under the [MIT license](https://opensource.org/licenses/MIT).
+start=$(date -u -d '59 days ago' +%F)
+end=$(date -u +%F)
+filters="lot=$lot&start_date=$start&end_date=$end"
+curl -fsS "${auth[@]}" "$api/medications/search?$filters" | jq '.data'
+orders=$(curl -fsS "${auth[@]}" "$api/orders?$filters")
+jq '.data[] | {id, purchase_date, customer}' <<< "$orders"
+order_id=$(jq -er '.data[0].id' <<< "$orders")
+order=$(curl -fsS "${auth[@]}" "$api/orders/$order_id")
+jq '.data' <<< "$order"
+customer_id=$(jq -er '.data.customer_id' <<< "$order")
+curl -fsS "${auth[@]}" "$api/customers/$customer_id" | jq '.data'
+```
+
+La búsqueda devuelve «Preparado de ejemplo A». Cada pedido muestra la fecha y los datos de contacto del cliente. El detalle incluye todos los medicamentos de ese pedido. Los lotes se tratan como texto para conservar los ceros iniciales.
+
+**3. Enviar la alerta y verificarla.** Este ejemplo selecciona todos los pedidos devueltos. Para avisar solo al comprador del pedido abierto, cambia la expresión de `ids` por `[.data[0].id]`. El envío valida el lote y las mismas fechas de la consulta antes de contactar al proveedor.
+
+```bash
+ids=$(jq -c '[.data[].id]' <<< "$orders")
+payload=$(jq -n --arg lot "$lot" --arg fromDate "$start" --arg toDate "$end" --argjson ids "$ids" \
+  '{lot:$lot, start_date:$fromDate, end_date:$toDate, order_ids:$ids, channels:["email"]}')
+curl -sS "${auth[@]}" --json "$payload" "$api/alerts/send" | jq
+curl -fsS "${auth[@]}" "$api/alerts" | jq '.data'
+```
+
+Con los datos nuevos y SMTP configurado, espera dos entradas `sent` en `data.deliveries` y dos mensajes en Mailtrap, uno por cliente. Cada correo incluye el cliente, el lote, los medicamentos afectados y la indicación de contactar a la farmacia. Puedes añadir `subject` y `body` al JSON. El texto de `body` se agrega a ese contenido obligatorio.
+
+Repite el mismo envío para obtener `already_sent` y comprobar que no aparecen correos nuevos. El historial registra el usuario, el cliente, el pedido, el medicamento, el canal y la fecha. Si un canal funciona y otro falla, la API responde con `207` y el estado de cada intento. Si el proveedor devuelve un resultado incierto, comprueba su historial antes de reintentar.
+
+## Decisiones de implementación
+
+- Los Form Requests validan las entradas, los controladores devuelven respuestas JSON, los servicios aplican las reglas de negocio y los repositorios consultan MySQL mediante Eloquent.
+- Las fechas se interpretan en UTC e incluyen ambos extremos. El período por defecto comprende hoy y los 29 días anteriores. Indicar solo `end_date` desplaza esa ventana, e indicar solo `start_date` la extiende desde esa fecha hasta hoy.
+- Los pedidos seleccionados se agrupan por cliente y canal. La base registra cada combinación de pedido, medicamento y canal para que una repetición omita las entregas confirmadas. El correo es el canal predeterminado. El SMS es opcional y requiere Twilio y un teléfono con prefijo internacional.
+
+## Pruebas
+
+Desde `app/`, ejecuta la suite con SQLite en memoria. Cubre el acceso por JWT, los permisos, los límites de fecha y los reintentos tras un fallo parcial. Las pruebas de envío usan transportes de prueba y pueden ejecutarse sin configurar Mailtrap ni Twilio.
+
+```bash
+docker compose exec app composer test
+```

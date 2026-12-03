@@ -104,12 +104,14 @@ class AlertService
         array $channels = ['email'],
         ?string $subject = null,
         ?string $body = null,
+        array $dateFilters = [],
     ): array {
-        $orders = $this->alerts->ordersForLot($lot, $orderIds);
+        $range = PurchaseDateRange::fromFilters($dateFilters);
+        $orders = $this->alerts->ordersForLot($lot, $orderIds, $range);
 
         if ($orders->isEmpty() || $orders->count() !== count($orderIds)) {
             throw ValidationException::withMessages([
-                'order_ids' => 'Selecciona pedidos distintos que contengan el lote indicado.',
+                'order_ids' => 'Todos los pedidos deben contener el lote indicado y estar dentro del período seleccionado.',
             ]);
         }
 
@@ -124,7 +126,7 @@ class AlertService
             $statuses = [];
             foreach ($channels as $channel) {
                 try {
-                    $status = $this->notifyCustomer($actorId, $customerId, $lot, $ids, $channel, $subject, $body);
+                    $status = $this->notifyCustomer($actorId, $customerId, $lot, $ids, $channel, $subject, $body, $range);
                 } catch (TransportExceptionInterface|AlertDeliveryException $exception) {
                     Log::error('El proveedor no confirmó el envío de la alerta', [
                         'channel' => $channel,
@@ -158,6 +160,7 @@ class AlertService
         string $channel,
         ?string $subject,
         ?string $body,
+        PurchaseDateRange $range,
     ): string {
         DB::beginTransaction();
 
@@ -165,13 +168,13 @@ class AlertService
             $this->alerts->lockOrders($orderIds);
             $this->alerts->lockPurchasedMedications($orderIds);
             $customer = $this->alerts->lockCustomer($customerId);
-            $orders = $this->alerts->ordersForLot($lot, $orderIds);
+            $orders = $this->alerts->ordersForLot($lot, $orderIds, $range);
 
             if ($orders->where('customer_id', $customerId)->count() !== count($orderIds)) {
-                throw ValidationException::withMessages(['order_ids' => 'La selección de pedidos cambió. Revisa el lote y el cliente.']);
+                throw ValidationException::withMessages(['order_ids' => 'La selección de pedidos cambió. Revisa el lote, el período y el cliente.']);
             }
 
-            $purchases = $this->alerts->pendingPurchases($customerId, $lot, $orderIds, $channel);
+            $purchases = $this->alerts->pendingPurchases($customerId, $lot, $orderIds, $channel, $range);
 
             if ($purchases->isEmpty()) {
                 DB::commit();
@@ -190,14 +193,15 @@ class AlertService
                 }
             } else {
                 $subject ??= 'Alerta de farmacovigilancia';
-                $body ??= view('emails.lot-alert-text', [
+                $emailBody = view('emails.lot-alert-text', [
                     'customerName' => $customer->name,
                     'lot' => $lot,
                     'medicationNames' => $purchases->pluck('name')->unique(),
+                    'additionalMessage' => $body,
                 ])->render();
 
                 $receipt = Mail::to($customer->email, $customer->name)
-                    ->send(new MessageMail($subject, $body));
+                    ->send(new MessageMail($subject, $emailBody));
 
                 if ($receipt === null) {
                     throw new AlertDeliveryException('El transporte no aceptó el correo de alerta.');

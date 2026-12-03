@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Mail\MessageMail;
 use App\Models\Customer;
 use App\Models\Medication;
 use App\Models\User;
@@ -106,13 +107,26 @@ class AlertDeliveryTest extends TestCase
 
     public function test_custom_email_subject_keeps_the_default_body(): void
     {
+        $subject = 'Notice <2026> & details';
+        $lot = 'LOT<&42>';
+        $this->customer->update(['name' => 'Mary <Jones>']);
+        $this->medication->update(['name' => 'Product <A> & B', 'lot_number' => $lot]);
         $this->postJson('/api/alerts/send', [
-            'lot' => self::LOT, 'order_ids' => [$this->order()], 'subject' => 'Información de la farmacia',
+            'lot' => $lot, 'order_ids' => [$this->order()], 'subject' => $subject,
         ])->assertOk();
 
         $email = Mail::mailer('array')->getSymfonyTransport()->messages()->sole()->getOriginalMessage();
-        $this->assertSame('Información de la farmacia', $email->getSubject());
-        $this->assertStringContainsString('Your pharmacy has issued a safety alert for lot '.self::LOT, $email->getTextBody());
+        $this->assertSame($subject, $email->getSubject());
+        $this->assertStringContainsString('Your pharmacy has issued a safety alert for lot '.$lot, $email->getTextBody());
+        foreach ([$this->customer->name, $this->medication->name, $lot] as $field) {
+            $this->assertStringContainsString(e($field), $email->getHtmlBody());
+            $this->assertStringNotContainsString($field, $email->getHtmlBody());
+            $this->assertStringContainsString($field, $email->getTextBody());
+        }
+        $this->assertStringContainsString(e($subject), $email->getHtmlBody());
+        $this->assertMatchesRegularExpression('/<li\b[^>]*>Product &lt;A&gt; &amp; B<\/li>/', $email->getHtmlBody());
+        $this->assertMatchesRegularExpression('/class="email-guidance-content"[^>]*style="[^"]*border-left:/', $email->getHtmlBody());
+        $this->assertStringNotContainsString('Message from your pharmacy', $email->getHtmlBody());
     }
 
     public function test_custom_multiline_body_is_plain_text_and_keeps_the_default_subject(): void
@@ -128,6 +142,7 @@ class AlertDeliveryTest extends TestCase
         $email = Mail::mailer('array')->getSymfonyTransport()->messages()->sole()->getOriginalMessage();
         $this->assertSame('Medication safety alert', $email->getSubject());
         $this->assertStringContainsString($body, $email->getTextBody());
+        $this->assertStringContainsString('Message from your pharmacy', $email->getHtmlBody());
         $this->assertMatchesRegularExpression(
             '/Consulte &lt;indicaciones&gt; &amp; horarios\.<br\s*\/?>\s*Llame a la farmacia\./',
             $email->getHtmlBody(),
@@ -140,6 +155,25 @@ class AlertDeliveryTest extends TestCase
             $this->assertStringContainsString('Producto Beta', $version);
             $this->assertStringContainsString('Contact the pharmacy', $version);
         }
+    }
+
+    public function test_generic_mail_still_renders_arbitrary_subject_and_body(): void
+    {
+        $subject = 'Office <hours>';
+        $body = "\nFirst & second\nFinal <line>\n";
+        $message = new MessageMail($subject, $body);
+        $preview = $message->render();
+        $this->assertMatchesRegularExpression('/class="email-header"[^>]*style="[^"]*background-color:/', $preview);
+        $this->assertStringNotContainsString('<link', $preview);
+        Mail::to($this->customer->email)->send($message);
+
+        $email = Mail::mailer('array')->getSymfonyTransport()->messages()->sole()->getOriginalMessage();
+        $this->assertSame($preview, $email->getHtmlBody());
+        $this->assertSame($subject, $email->getSubject());
+        $this->assertSame($body, $email->getTextBody());
+        $this->assertStringContainsString(e($subject), $email->getHtmlBody());
+        $this->assertStringContainsString(nl2br(e($body), false), $email->getHtmlBody());
+        $this->assertStringNotContainsString('Medications in this lot', $email->getHtmlBody());
     }
 
     #[DataProvider('purchaseRanges')]

@@ -72,9 +72,9 @@ La búsqueda devuelve «Atorvastatina». Cada pedido muestra la fecha y los dato
 
 Las bandejas de clientes, medicamentos y usuarios también muestran 15 registros por página. Sus endpoints aceptan `page` y `per_page` (hasta 100) y devuelven los mismos metadatos. Por ejemplo, `GET /api/customers?page=2` devuelve la segunda página. Las consultas sin esos parámetros devuelven el listado completo para los selectores de los formularios.
 
-Para descargar todos los pedidos que coinciden con los filtros, usa el mismo JWT en `GET /api/orders/export`. El CSV está en UTF-8 y contiene las columnas `Order`, `Purchase date`, `Customer`, `Email` y `Phone`. La exportación incluye todas las coincidencias incluso si la URL lleva `page` y `per_page`.
+Para descargar todos los pedidos que coinciden con los filtros, usa el mismo JWT en `GET /api/orders/export`. El CSV está en UTF-8 y contiene las columnas `Purchase date`, `Customer`, `Email` y `Phone`. La exportación incluye todas las coincidencias incluso si la URL lleva `page` y `per_page`.
 
-Los datos de contacto que una hoja de cálculo podría interpretar como fórmula, como un teléfono con `+`, llevan un apóstrofo inicial en el CSV para que se lean como texto.
+Puedes [descargar la plantilla CSV](http://localhost:8083/templates/orders-template.csv) para ver los encabezados y una fila de ejemplo. Los datos de contacto que una hoja de cálculo podría interpretar como fórmula, como un teléfono con `+`, llevan un apóstrofo inicial en el CSV para que se lean como texto.
 
 ```bash
 curl -fsS -H "Authorization: Bearer $token" -H 'Accept: text/csv' \

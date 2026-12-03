@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Helpers\ApiResponse;
+use App\Http\Requests\ExportOrdersRequest;
 use App\Http\Requests\OrderIndexRequest;
 use App\Http\Requests\OrderRequest;
 use App\Http\Requests\PatchOrderRequest;
@@ -25,10 +26,11 @@ class OrderController extends Controller
         }
     }
 
-    public function export(OrderIndexRequest $request, OrderService $service): BinaryFileResponse|JsonResponse
+    public function export(ExportOrdersRequest $request, OrderService $service): BinaryFileResponse|JsonResponse
     {
         try {
-            $file = $service->exportCsv($request->validated(), $request->user());
+            $filters = $request->validated();
+            $file = $service->exportOrders($filters, $request->user());
 
             return response()->download($file, 'orders.csv', [
                 'Content-Type' => 'text/csv; charset=UTF-8',

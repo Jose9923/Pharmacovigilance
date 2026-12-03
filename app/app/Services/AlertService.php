@@ -193,15 +193,16 @@ class AlertService
                 }
             } else {
                 $subject ??= 'Medication safety alert';
-                $emailBody = view('emails.lot-alert-text', [
+                $details = [
                     'customerName' => $customer->name,
                     'lot' => $lot,
                     'medicationNames' => $purchases->pluck('name')->unique(),
                     'additionalMessage' => $body,
-                ])->render();
+                ];
+                $emailBody = view('emails.lot-alert-text', $details)->render();
+                $message = (new MessageMail($subject, $emailBody))->view('emails.lot-alert', $details);
 
-                $receipt = Mail::to($customer->email, $customer->name)
-                    ->send(new MessageMail($subject, $emailBody));
+                $receipt = Mail::to($customer->email, $customer->name)->send($message);
 
                 if ($receipt === null) {
                     throw new AlertDeliveryException('The email provider did not accept the alert.');

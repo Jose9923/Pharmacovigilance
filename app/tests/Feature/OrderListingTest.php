@@ -16,7 +16,7 @@ class OrderListingTest extends TestCase
 {
     use RefreshDatabase;
 
-    private const COLUMNS = ['Order', 'Purchase date', 'Customer', 'Email', 'Phone'];
+    private const COLUMNS = ['Purchase date', 'Customer', 'Email', 'Phone'];
 
     private User $reader;
 
@@ -78,8 +78,9 @@ class OrderListingTest extends TestCase
         $this->order('2024-02-27 23:59:59', $medication);
         $first = $this->order('2024-02-28 00:00:00', $medication);
         $second = $this->order('2024-02-29 23:59:59', $medication);
-        $third = $this->order('2024-02-29 23:59:59', $medication);
-        $third->items()->create(['medication_id' => $secondInLot->id]);
+        $otherCustomer = Customer::create(['name' => 'Luis', 'email' => 'luis@example.test']);
+        $third = $otherCustomer->orders()->create(['purchase_date' => '2024-02-29 23:59:59']);
+        $third->items()->createMany([['medication_id' => $medication->id], ['medication_id' => $secondInLot->id]]);
         $this->order('2024-03-01 00:00:00', $medication);
         $this->order('2024-02-29 12:00:00', $otherLot);
         $filter = 'lot=LOT-A&start_date=2024-02-28&end_date=2024-02-29';
@@ -92,10 +93,12 @@ class OrderListingTest extends TestCase
             ->assertJsonPath('pagination.last_page', 3)->assertJsonPath('pagination.total', 3);
 
         $rows = $this->csvRows($this->get('/api/orders/export?'.$filter.'&per_page=1&page=2'));
-        $this->assertSame(self::COLUMNS, array_shift($rows));
-        $this->assertSame(array_map('strval', $expected), array_column($rows, 0));
-        $this->assertStringContainsString('2024-02-29', $rows[0][1]);
-        $this->assertSame([$this->customer->name, $this->customer->email, $this->customer->phone], array_slice($rows[0], 2));
+        $this->assertSame([
+            self::COLUMNS,
+            ['2024-02-29 23:59:59', $otherCustomer->name, $otherCustomer->email, ''],
+            ['2024-02-29 23:59:59', $this->customer->name, $this->customer->email, $this->customer->phone],
+            ['2024-02-28 00:00:00', $this->customer->name, $this->customer->email, $this->customer->phone],
+        ], $rows);
     }
 
     public function test_no_matches_return_an_empty_list_and_a_csv_containing_only_the_headers(): void
@@ -153,8 +156,8 @@ class OrderListingTest extends TestCase
         $this->assertSame([$second->id, $first->id], array_column($list->json('data'), 'id'));
         $rows = $this->csvRows($this->get('/api/orders/export'.$query));
         $this->assertSame(self::COLUMNS, array_shift($rows));
-        $this->assertSame([(string) $second->id, (string) $first->id], array_column($rows, 0));
-        $this->assertSame([$this->customer->email, $this->customer->email], array_column($rows, 3));
+        $this->assertSame(['2024-04-03 00:00:00', '2024-04-01 00:00:00'], array_column($rows, 0));
+        $this->assertSame([$this->customer->email, $this->customer->email], array_column($rows, 2));
         $this->getJson('/api/orders/'.$first->id)->assertOk()->assertJsonPath('data.customer.id', $this->customer->id)
             ->assertJsonPath('data.medications.0.id', $lot->id);
         $this->getJson('/api/orders/'.$foreign->id.'?customer_id='.$other->id)->assertNotFound();
@@ -180,7 +183,7 @@ class OrderListingTest extends TestCase
 
         $rows = $this->csvRows($this->get('/api/orders/export'));
         $this->assertCount(2, $rows);
-        foreach ([2 => $this->customer->name, 4 => $this->customer->phone] as $column => $original) {
+        foreach ([1 => $this->customer->name, 3 => $this->customer->phone] as $column => $original) {
             $this->assertStringContainsString($original, $rows[1][$column]);
             $this->assertDoesNotMatchRegularExpression('/^\s*[=+@-]/u', $rows[1][$column]);
         }
@@ -208,9 +211,18 @@ class OrderListingTest extends TestCase
         ];
     }
 
-    public function test_listing_and_csv_require_authentication_and_read_permission(): void
+    public function test_export_format_is_validated_only_for_downloads(): void
     {
-        $paths = ['/api/orders', '/api/orders/export'];
+        $this->actingAs($this->reader, 'api');
+        $this->getJson('/api/orders/export?format=html')->assertUnprocessable()->assertJsonValidationErrors('format');
+        $this->getJson('/api/orders/export?format=pdf')->assertUnprocessable()->assertJsonValidationErrors('format');
+        $this->getJson('/api/orders?format=pdf')->assertOk()->assertJsonPath('data', []);
+        $this->assertSame([self::COLUMNS], $this->csvRows($this->get('/api/orders/export?format=csv')));
+    }
+
+    public function test_listing_and_downloads_require_authentication_and_read_permission(): void
+    {
+        $paths = ['/api/orders', '/api/orders/export', '/api/orders/export?format=csv'];
         foreach ($paths as $path) {
             $this->get($path)->assertUnauthorized();
         }
@@ -233,7 +245,7 @@ class OrderListingTest extends TestCase
 
     private function csvRows(TestResponse $response): array
     {
-        $response->assertOk()->assertDownload();
+        $response->assertOk()->assertDownload('orders.csv');
         $this->assertStringStartsWith('text/csv', $response->headers->get('Content-Type'));
         $csv = $response->streamedContent();
         $this->assertStringStartsWith("\xEF\xBB\xBF", $csv);

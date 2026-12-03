@@ -1,0 +1,148 @@
+.email-page,
+.email-brand-name,
+.email-title,
+.email-footer,
+.email-message {
+    font-family: 'Segoe UI', Arial, sans-serif;
+}
+
+.email-page {
+    margin: 0;
+    padding: 0;
+    background-color: #f1f3f4;
+    color: #203243;
+}
+
+.email-canvas,
+.email-card,
+.email-brand,
+.email-brand-mark,
+.email-guidance {
+    border-collapse: collapse;
+}
+
+.email-canvas,
+.email-card {
+    width: 100%;
+    table-layout: fixed;
+}
+
+.email-canvas {
+    background-color: #f1f3f4;
+}
+
+.email-container {
+    padding: 24px 12px;
+}
+
+.email-card {
+    max-width: 600px;
+    border: 1px solid #c9d0d5;
+    background-color: #ffffff;
+    text-align: left;
+}
+
+.email-header {
+    padding: 18px 24px;
+    border-bottom: 4px solid #216f62;
+    background-color: #293f59;
+}
+
+.email-brand-mark {
+    width: 21px;
+    table-layout: fixed;
+    font-size: 1px;
+    line-height: 7px;
+    mso-line-height-rule: exactly;
+}
+
+.email-brand-cross {
+    background-color: #d4e9e3;
+}
+
+.email-brand-name {
+    padding-left: 10px;
+    color: #ffffff;
+    font-size: 20px;
+    line-height: 26px;
+    font-weight: bold;
+}
+
+.email-heading,
+.email-content {
+    overflow-wrap: anywhere;
+    word-wrap: break-word;
+}
+
+.email-heading {
+    padding: 28px 24px 16px;
+}
+
+.email-title {
+    margin: 0;
+    color: #293f59;
+    font-size: 26px;
+    line-height: 34px;
+    font-weight: bold;
+}
+
+.email-content {
+    padding: 0 24px 28px;
+}
+
+.email-message,
+.email-greeting,
+.email-paragraph,
+.email-medications,
+.email-guidance-content {
+    color: #203243;
+    font-size: 16px;
+    line-height: 25px;
+}
+
+.email-message {
+    margin: 0;
+}
+
+.email-greeting {
+    margin: 0 0 14px;
+}
+
+.email-paragraph,
+.email-medications {
+    margin: 0 0 20px;
+}
+
+.email-section-title {
+    margin: 0 0 8px;
+    color: #293f59;
+    font-size: 18px;
+    line-height: 25px;
+}
+
+.email-medications {
+    padding-left: 24px;
+}
+
+.email-medications li {
+    margin: 0 0 4px;
+}
+
+.email-guidance {
+    width: 100%;
+}
+
+.email-guidance-content {
+    padding: 14px 16px;
+    border-left: 4px solid #216f62;
+    background-color: #edf6f1;
+}
+
+.email-footer {
+    padding: 14px 24px;
+    border-top: 1px solid #c9d0d5;
+    background-color: #f6f8f9;
+    color: #526474;
+    font-size: 13px;
+    line-height: 20px;
+}

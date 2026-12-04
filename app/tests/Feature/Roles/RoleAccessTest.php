@@ -204,9 +204,9 @@ class RoleAccessTest extends RoleTestCase
             'order_ids' => [$orderId],
             'body' => 'Please contact the pharmacy.',
         ]);
-        $send->assertOk();
-        $send->assertJsonPath('data.sent_customers', 1);
-        $this->assertDatabaseHas('alerts', ['order_id' => $orderId, 'user_id' => $operator->id]);
+        $send->assertAccepted()->assertJsonPath('data.queued_customers', 1);
+        $this->assertDatabaseHas('jobs', ['queue' => 'email-alerts']);
+        $this->assertDatabaseCount('alerts', 0);
 
         $this->deleteJson('/api/orders/'.$orderId)->assertForbidden();
         $this->postJson('/api/alerts')->assertForbidden();

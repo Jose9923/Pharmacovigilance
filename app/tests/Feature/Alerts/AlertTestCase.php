@@ -37,6 +37,9 @@ abstract class AlertTestCase extends TestCase
             'jwt.secret' => bin2hex(random_bytes(32)),
             'jwt.algo' => 'HS256',
             'cache.default' => 'array',
+            'cache.stores.database.connection' => 'sqlite',
+            'queue.connections.database.connection' => 'sqlite',
+            'queue.failed.database' => 'sqlite',
             'mail.default' => 'array',
             'mail.from.address' => 'farmacia@example.test',
             'services.twilio.sid' => 'AC'.str_repeat('0', 32),
@@ -82,5 +85,10 @@ abstract class AlertTestCase extends TestCase
     protected function sentEmails(): Collection
     {
         return Mail::mailer('array')->getSymfonyTransport()->messages();
+    }
+
+    protected function runEmailWorker(): void
+    {
+        $this->artisan('alerts:process-emails')->assertSuccessful();
     }
 }

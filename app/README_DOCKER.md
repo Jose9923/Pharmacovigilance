@@ -52,7 +52,7 @@ if [ ! -f .env ]; then cp .env.example .env; fi
 
 Utiliza los valores de `.env.example`. En este entorno local, Laravel se conecta a la base `pharmacovigilance` en `mysql:3306` con `DB_USERNAME=root` y `DB_PASSWORD` vacío. Nginx publica el puerto `8083` y MySQL el `3307`, ambos en la interfaz local.
 
-Se propone caché y sesiones en archivos, y `QUEUE_CONNECTION=sync` para procesar los trabajos inmediatamente durante la puesta en marcha. Se incluyen `CACHE_STORE` y `CACHE_DRIVER` para cubrir convenciones de distintas versiones; el archivo `config/cache.php` determina cuál utiliza el proyecto.
+La plantilla usa caché y sesiones en archivos y `QUEUE_CONNECTION=database`. Las alertas de correo se guardan en la cola `email-alerts` de la conexión `database`.
 
 ### Permisos en Linux o WSL
 
@@ -93,7 +93,7 @@ Composer se ejecuta después del build porque el código de desarrollo se monta 
 ## 5. Levantar servicios e inicializar Laravel
 
 ```bash
-docker compose up -d
+docker compose up -d web
 docker compose ps
 ```
 
@@ -122,6 +122,7 @@ Para inicializar o reiniciar la demostración, recrea la base de desarrollo desd
 ```bash
 docker compose exec app php artisan migrate:fresh --seed
 docker compose exec app php artisan migrate:status
+docker compose up -d scheduler
 ```
 
 Desde una terminal dentro del contenedor `app`, el comando equivalente es `php artisan migrate:fresh --seed`. La opción `--seed` ejecuta `DatabaseSeeder`, que carga los roles y las fichas de cliente antes de crear las cuentas, y después los medicamentos, pedidos y alertas de ejemplo.
@@ -160,7 +161,7 @@ Para SMS, configura `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN` y `TWILIO_FROM`. C
 
 Con una cuenta habilitada para texto personalizado, usa `TWILIO_TRIAL_MODE=false` para enviar el aviso de la farmacia con el número de lote. Después de cambiar el modo, ejecuta `docker compose exec app php artisan config:clear` y recarga la página. El cambio de modo conserva el historial de SMS del pedido.
 
-La respuesta incluye `deliveries` con el cliente, el canal y el resultado de cada intento. `sent` indica que el proveedor aceptó el mensaje. `already_sent` indica que las compras ya tenían registro para ese canal. Un `207` indica un envío parcial. Puedes repetir la selección para procesar los canales pendientes. Si falla la conexión después de enviar el mensaje, revisa el historial del proveedor antes de reintentar.
+La respuesta incluye `deliveries` con el cliente, el canal y el resultado. `queued` indica que el correo espera en la cola. El servicio `scheduler` ejecuta `alerts:process-emails` cada minuto según el horario de `app/Console/Kernel.php`. Puedes comprobarlo con `docker compose exec app php artisan schedule:list`. El SMS se procesa durante la petición y devuelve `sent` cuando el proveedor lo acepta. `already_sent` indica que las compras ya tenían registro para ese canal. Un `207` indica un resultado parcial, por ejemplo un correo en cola y un SMS fallido. Tras procesar la cola, consulta `GET /api/alerts` para ver los envíos aceptados. Si el resultado del proveedor es incierto, consulta su historial.
 
 ## 6. Instalar y compilar el frontend
 

@@ -26,6 +26,8 @@ class OrderAlertStatusTest extends AlertTestCase
             ->assertJsonPath('data.0.email_status', 'pending');
 
         $this->postJson('/api/alerts/send', $purchase + ['channels' => ['email', 'sms'], 'body' => self::EMAIL_MESSAGE])->assertStatus(207);
+        $this->assertDatabaseHas('orders', ['id' => $orderId, 'alert_status_id' => AlertStatus::PENDING]);
+        $this->runEmailWorker();
         $this->assertDatabaseHas('orders', ['id' => $orderId, 'alert_status_id' => AlertStatus::SMS_PENDING]);
 
         $this->getJson('/api/orders?alert_status=sms_pending')->assertOk()
@@ -65,7 +67,9 @@ class OrderAlertStatusTest extends AlertTestCase
             'order_ids' => [$orderId],
             'channels' => ['email'],
             'body' => self::EMAIL_MESSAGE,
-        ])->assertOk();
+        ])->assertAccepted();
+        $this->assertDatabaseHas('orders', ['id' => $orderId, 'alert_status_id' => AlertStatus::EMAIL_PENDING]);
+        $this->runEmailWorker();
         $this->assertDatabaseHas('orders', ['id' => $orderId, 'alert_status_id' => AlertStatus::SENT]);
     }
 

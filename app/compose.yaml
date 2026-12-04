@@ -25,6 +25,18 @@ services:
     depends_on:
       - app
 
+  scheduler:
+    image: "${COMPOSE_PROJECT_NAME}-app"
+    pull_policy: never
+    command: ["php", "artisan", "schedule:work"]
+    init: true
+    restart: unless-stopped
+    stop_grace_period: 2m
+    volumes:
+      - .:/var/www/html
+    depends_on:
+      - app
+
   mysql:
     image: mysql:8.4
     environment:

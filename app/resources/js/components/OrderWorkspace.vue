@@ -248,7 +248,7 @@ async function deleteOrder() {
     }
 }
 
-function alertSent(message, coveredOrderIds) {
+function alertSubmitted(message, coveredOrderIds) {
     if (dialog.value?.bulk) {
         for (const id of coveredOrderIds) selectedOrders.delete(id);
     }
@@ -361,7 +361,7 @@ onBeforeUnmount(() => {
     </div>
 
     <AlertDialog v-if="dialog?.mode === 'alert'" :orders="dialog.orders" :filters="appliedFilters" :sms-trial-mode="smsTrialMode"
-        @close="dialog = null" @sent="alertSent" @processed="loadOrders(requestedPage)" />
+        @close="dialog = null" @submitted="alertSubmitted" @processed="loadOrders(requestedPage)" />
     <OrderForm v-else-if="dialog?.mode === 'form' && canWrite" :order-id="dialog.order?.id" :can-delete-items="canDelete"
         @saved="orderSaved" @close="dialog = null" />
     <OrderDetails v-else-if="dialog?.mode === 'order'" :order-id="dialog.order.id" :initial-notice="notice" @close="dialog = null" />

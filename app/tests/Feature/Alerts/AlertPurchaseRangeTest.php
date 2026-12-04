@@ -2,14 +2,32 @@
 
 namespace Tests\Feature\Alerts;
 
+use App\Jobs\SendAlertEmail;
 use App\Models\Customer;
 use App\Models\Medication;
 use DateTimeImmutable;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Queue;
 use PHPUnit\Framework\Attributes\DataProvider;
 
 class AlertPurchaseRangeTest extends AlertTestCase
 {
+    public function test_the_job_keeps_the_default_date_range_resolved_when_the_request_was_made(): void
+    {
+        Queue::fake();
+        $today = new DateTimeImmutable('today');
+        $orderId = $this->createOrder(purchasedAt: $today->format('Y-m-d'));
+        $this->postJson('/api/alerts/send', [
+            'lot' => self::LOT,
+            'order_ids' => [$orderId],
+            'body' => self::EMAIL_MESSAGE,
+        ])->assertAccepted();
+
+        $job = Queue::pushed(SendAlertEmail::class)->sole();
+        $this->assertSame($today->modify('-29 days')->format('Y-m-d H:i:s'), $job->range->start);
+        $this->assertSame($today->modify('+1 day')->format('Y-m-d H:i:s'), $job->range->endExclusive);
+    }
+
     #[DataProvider('purchaseRanges')]
     public function test_search_and_delivery_include_the_same_purchase_dates(array $filters, string $first, string $last): void
     {
@@ -60,8 +78,9 @@ class AlertPurchaseRangeTest extends AlertTestCase
 
         $withinRange = $this->postJson('/api/alerts/send', $filters + ['order_ids' => $foundOrderIds, 'body' => self::EMAIL_MESSAGE]);
 
-        $withinRange->assertOk()
-            ->assertJsonPath('data.sent_customers', 1);
+        $withinRange->assertAccepted()
+            ->assertJsonPath('data.queued_customers', 1);
+        $this->runEmailWorker();
         $this->assertDatabaseCount('alerts', 2);
         foreach ($foundOrderIds as $orderId) {
             $this->assertDatabaseHas('alerts', ['order_id' => $orderId, 'channel' => 'email']);

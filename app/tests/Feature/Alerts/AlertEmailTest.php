@@ -25,7 +25,8 @@ class AlertEmailTest extends AlertTestCase
             'body' => self::EMAIL_MESSAGE,
         ]);
 
-        $response->assertOk();
+        $response->assertAccepted();
+        $this->runEmailWorker();
         $email = $this->sentEmails()->sole()->getOriginalMessage();
         $html = $email->getHtmlBody();
         $text = $email->getTextBody();
@@ -57,6 +58,7 @@ class AlertEmailTest extends AlertTestCase
         $this->assertCount(0, $this->sentEmails());
         Http::assertNothingSent();
         $this->assertDatabaseCount('alerts', 0);
+        $this->assertDatabaseCount('jobs', 0);
     }
 
     public static function emptyEmailMessages(): array
@@ -81,7 +83,8 @@ class AlertEmailTest extends AlertTestCase
             'body' => $body,
         ]);
 
-        $response->assertOk();
+        $response->assertAccepted();
+        $this->runEmailWorker();
         $email = $this->sentEmails()->sole()->getOriginalMessage();
         $html = $email->getHtmlBody();
         $text = $email->getTextBody();

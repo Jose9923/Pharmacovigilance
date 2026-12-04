@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Exceptions\AlertDeliveryException;
+use App\Jobs\SendAlertEmail;
 use App\Mail\MessageMail;
 use App\Models\Alert;
 use App\Repositories\AlertRepository;
@@ -148,6 +149,7 @@ class AlertService
         }
 
         $ordersByCustomer = $orders->groupBy('customer_id');
+        $queued = 0;
         $sent = 0;
         $skipped = 0;
         $failed = 0;
@@ -158,7 +160,11 @@ class AlertService
             $statuses = [];
             foreach ($channels as $channel) {
                 try {
-                    $status = $this->notifyCustomer($actorId, $customerId, $lot, $ids, $channel, $subject, $body, $range);
+                    if ($channel === 'email') {
+                        $status = $this->queueEmail($actorId, $customerId, $lot, $ids, $subject, $body, $range);
+                    } else {
+                        $status = $this->deliverToCustomer($actorId, $customerId, $lot, $ids, 'sms', null, null, $range);
+                    }
                 } catch (TransportExceptionInterface|AlertDeliveryException $exception) {
                     Log::error('The provider did not confirm that it accepted the alert', [
                         'channel' => $channel,
@@ -171,20 +177,61 @@ class AlertService
                 $deliveries[] = ['customer_id' => $customerId, 'channel' => $channel, 'status' => $status];
             }
 
+            if (in_array('queued', $statuses, true)) {
+                $queued++;
+            }
             if (in_array('sent', $statuses, true)) {
                 $sent++;
             }
-            if (array_diff($statuses, ['sent', 'already_sent'])) {
+            if (array_diff($statuses, ['queued', 'sent', 'already_sent'])) {
                 $failed++;
-            } elseif (! in_array('sent', $statuses, true)) {
+            } elseif (! in_array('sent', $statuses, true) && ! in_array('queued', $statuses, true)) {
                 $skipped++;
             }
         }
 
-        return ['sent_customers' => $sent, 'skipped_customers' => $skipped, 'failed_customers' => $failed, 'deliveries' => $deliveries];
+        return [
+            'queued_customers' => $queued,
+            'sent_customers' => $sent,
+            'skipped_customers' => $skipped,
+            'failed_customers' => $failed,
+            'deliveries' => $deliveries,
+        ];
     }
 
-    private function notifyCustomer(
+    private function queueEmail(
+        int $actorId,
+        int $customerId,
+        string $lot,
+        array $orderIds,
+        ?string $subject,
+        ?string $body,
+        PurchaseDateRange $range,
+    ): string {
+        $purchases = $this->alerts->pendingPurchases($customerId, $lot, $orderIds, 'email', $range);
+        if ($purchases->isEmpty()) {
+            return 'already_sent';
+        }
+
+        DB::beginTransaction();
+        try {
+            // El bloqueo de duplicados y el trabajo se guardan juntos en la base de datos.
+            SendAlertEmail::dispatch($actorId, $customerId, $lot, $orderIds, $subject, $body, $range)->beforeCommit();
+            DB::commit();
+        } catch (Throwable $exception) {
+            DB::rollBack();
+            Log::error('The alert email could not be queued', [
+                'customer_id' => $customerId,
+                'exception_type' => $exception::class,
+            ]);
+
+            return 'queue_failed';
+        }
+
+        return 'queued';
+    }
+
+    public function deliverToCustomer(
         int $actorId,
         int $customerId,
         string $lot,

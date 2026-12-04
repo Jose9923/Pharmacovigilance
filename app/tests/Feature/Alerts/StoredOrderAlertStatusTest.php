@@ -50,7 +50,8 @@ class StoredOrderAlertStatusTest extends AlertTestCase
         $destination = $this->createOrder();
         $this->postJson('/api/alerts/send', [
             'lot' => self::LOT, 'order_ids' => [$original, $destination], 'body' => self::EMAIL_MESSAGE,
-        ])->assertOk();
+        ])->assertAccepted();
+        $this->runEmailWorker();
         $this->assertStatus($original, AlertStatus::SENT);
         $this->assertStatus($destination, AlertStatus::SENT);
 

@@ -3,6 +3,7 @@
 namespace Tests\Feature\Alerts;
 
 use App\Models\Customer;
+use App\Models\Order;
 use Illuminate\Http\Client\Request;
 use Illuminate\Mail\Events\MessageSending;
 use Illuminate\Support\Facades\Event;
@@ -19,11 +20,19 @@ class AlertDeliveryTest extends AlertTestCase
 
         $emailDelivery = $this->sendAlert($orderIds);
 
-        $emailDelivery->assertOk()
-            ->assertJsonPath('data.sent_customers', 1)
-            ->assertJsonPath('data.deliveries.0.status', 'sent')
+        $emailDelivery->assertAccepted()
+            ->assertJsonPath('data.sent_customers', 0)
+            ->assertJsonPath('data.queued_customers', 1)
+            ->assertJsonPath('data.deliveries.0.status', 'queued')
             ->assertJsonPath('data.deliveries.0.channel', 'email');
+        $this->sendAlert(array_reverse($orderIds))->assertAccepted();
+        $this->assertDatabaseCount('jobs', 1);
+        $this->assertDatabaseHas('jobs', ['queue' => 'email-alerts']);
+        $this->assertDatabaseCount('alerts', 0);
+        $this->assertCount(0, $this->sentEmails());
         Http::assertNothingSent();
+
+        $this->runEmailWorker();
         $inbox = $this->sentEmails();
         $this->assertCount(1, $inbox);
         $email = $inbox->sole()->getOriginalMessage();
@@ -90,10 +99,16 @@ class AlertDeliveryTest extends AlertTestCase
 
         $first = $this->sendAlert($orderIds, $channels);
 
-        $first->assertOk()
+        $first->assertAccepted()
             ->assertJsonPath('data.sent_customers', 2)
+            ->assertJsonPath('data.queued_customers', 2)
             ->assertJsonPath('data.skipped_customers', 0)
             ->assertJsonPath('data.failed_customers', 0);
+        $this->assertDatabaseCount('jobs', 2);
+        $this->assertDatabaseCount('alerts', 3);
+        $this->assertCount(0, $this->sentEmails());
+        Http::assertSentCount(2);
+        $this->runEmailWorker();
         $recipients = [];
         foreach ($this->sentEmails() as $message) {
             $to = $message->getOriginalMessage()->getTo();
@@ -118,12 +133,12 @@ class AlertDeliveryTest extends AlertTestCase
             ->assertJsonPath('data.sent_customers', 0)
             ->assertJsonPath('data.skipped_customers', 2)
             ->assertJsonPath('data.failed_customers', 0);
-        foreach ([[$first, 'sent'], [$repeat, 'already_sent']] as [$response, $status]) {
+        foreach ([[$first, 'queued', 'sent'], [$repeat, 'already_sent', 'already_sent']] as [$response, $emailStatus, $smsStatus]) {
             $this->assertEqualsCanonicalizing([
-                ['customer_id' => $this->customer->id, 'channel' => 'email', 'status' => $status],
-                ['customer_id' => $this->customer->id, 'channel' => 'sms', 'status' => $status],
-                ['customer_id' => $otherCustomer->id, 'channel' => 'email', 'status' => $status],
-                ['customer_id' => $otherCustomer->id, 'channel' => 'sms', 'status' => $status],
+                ['customer_id' => $this->customer->id, 'channel' => 'email', 'status' => $emailStatus],
+                ['customer_id' => $this->customer->id, 'channel' => 'sms', 'status' => $smsStatus],
+                ['customer_id' => $otherCustomer->id, 'channel' => 'email', 'status' => $emailStatus],
+                ['customer_id' => $otherCustomer->id, 'channel' => 'sms', 'status' => $smsStatus],
             ], $response->json('data.deliveries'));
         }
         $this->assertCount(2, $this->sentEmails());
@@ -168,9 +183,10 @@ class AlertDeliveryTest extends AlertTestCase
         $firstAttempt->assertStatus(207)
             ->assertDontSee('detalle-privado-del-proveedor');
         $this->assertEqualsCanonicalizing([
-            ['customer_id' => $this->customer->id, 'channel' => 'email', 'status' => 'sent'],
+            ['customer_id' => $this->customer->id, 'channel' => 'email', 'status' => 'queued'],
             ['customer_id' => $this->customer->id, 'channel' => 'sms', 'status' => 'failed'],
         ], $firstAttempt->json('data.deliveries'));
+        $this->runEmailWorker();
         $this->assertDatabaseCount('alerts', 1);
         $this->assertDatabaseHas('alerts', ['order_id' => $orderId, 'channel' => 'email']);
 
@@ -202,25 +218,64 @@ class AlertDeliveryTest extends AlertTestCase
         $this->assertDatabaseCount('alerts', 0);
     }
 
-    public function test_a_rejected_email_does_not_prevent_sms_delivery(): void
+    public function test_the_worker_retries_a_rejected_email_without_repeating_the_sms(): void
     {
-        Event::listen(MessageSending::class, static function (): bool {
-            return false;
+        $mailAccepted = false;
+        Event::listen(MessageSending::class, static function () use (&$mailAccepted): bool {
+            return $mailAccepted;
         });
         $this->fakeAcceptedSms();
         $orderId = $this->createOrder();
 
         $response = $this->sendAlert([$orderId], ['email', 'sms']);
 
-        $response->assertStatus(207);
+        $response->assertAccepted();
         $this->assertEqualsCanonicalizing([
-            ['customer_id' => $this->customer->id, 'channel' => 'email', 'status' => 'failed'],
+            ['customer_id' => $this->customer->id, 'channel' => 'email', 'status' => 'queued'],
             ['customer_id' => $this->customer->id, 'channel' => 'sms', 'status' => 'sent'],
         ], $response->json('data.deliveries'));
+        $this->runEmailWorker();
+        $this->assertDatabaseHas('jobs', ['queue' => 'email-alerts', 'attempts' => 1]);
         $this->assertDatabaseCount('alerts', 1);
         $this->assertDatabaseHas('alerts', ['order_id' => $orderId, 'channel' => 'sms']);
         $this->assertCount(0, $this->sentEmails());
+        $mailAccepted = true;
+        $this->travel(61)->seconds();
+        $this->runEmailWorker();
+        $this->assertCount(1, $this->sentEmails());
+        $this->assertDatabaseCount('jobs', 0);
+        $this->assertDatabaseCount('alerts', 2);
+        $this->assertDatabaseCount('failed_jobs', 0);
         Http::assertSentCount(1);
+    }
+
+    public function test_overlapping_selections_do_not_send_a_second_email_for_completed_purchases(): void
+    {
+        $first = $this->createOrder();
+        $second = $this->createOrder();
+        $this->sendAlert([$first, $second])->assertAccepted();
+        $this->sendAlert([$second])->assertAccepted();
+
+        $this->runEmailWorker();
+
+        $this->assertCount(1, $this->sentEmails());
+        $this->assertDatabaseCount('alerts', 2);
+        $this->assertDatabaseCount('jobs', 0);
+    }
+
+    public function test_reassigning_an_order_before_the_worker_runs_prevents_delivery(): void
+    {
+        $orderId = $this->createOrder();
+        $this->sendAlert([$orderId])->assertAccepted();
+        $newCustomer = Customer::create(['name' => 'Another customer', 'email' => 'another@example.test']);
+        Order::whereKey($orderId)->update(['customer_id' => $newCustomer->id]);
+
+        $this->runEmailWorker();
+
+        $this->assertCount(0, $this->sentEmails());
+        $this->assertDatabaseCount('alerts', 0);
+        $this->assertDatabaseCount('jobs', 0);
+        $this->assertDatabaseHas('failed_jobs', ['queue' => 'email-alerts']);
     }
 
     public function test_one_customer_without_a_phone_does_not_block_other_customers(): void

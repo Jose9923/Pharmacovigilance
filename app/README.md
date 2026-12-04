@@ -4,7 +4,7 @@ Módulo de Laravel, Blade y Vue 3 para identificar a quienes compraron un lote d
 
 ## Levantar el proyecto
 
-En un clon nuevo, abre una terminal Bash o WSL en la carpeta `app/` y ejecuta estos comandos con Docker y el complemento Compose instalados. El último comando elimina las tablas de la base de desarrollo, las crea con las migraciones actuales y ejecuta `DatabaseSeeder` para cargar la demostración completa.
+En un clon nuevo, abre una terminal Bash o WSL en la carpeta `app/` y ejecuta estos comandos con Docker y el complemento Compose instalados. El comando `migrate:fresh --seed` elimina las tablas de la base de desarrollo, las crea con las migraciones actuales y ejecuta `DatabaseSeeder` para cargar la demostración completa.
 
 ```bash
 cp .env.example .env
@@ -12,10 +12,11 @@ docker compose build app
 docker compose run --rm --no-deps app composer install
 docker compose run --rm --no-deps node npm ci
 docker compose run --rm --no-deps node npm run build
-docker compose up -d
+docker compose up -d web
 docker compose exec app php artisan key:generate
 docker compose exec app php artisan jwt:secret --always-no --quiet
 docker compose exec app php artisan migrate:fresh --seed
+docker compose up -d scheduler
 ```
 
 Si ya estás dentro del contenedor `app`, el comando para reiniciar la demostración es `php artisan migrate:fresh --seed`. La API queda en `http://localhost:8083/api`. Compose usa PHP 8.4, Nginx y MySQL 8.4. Los detalles de puertos y permisos de archivos están en la [guía de Docker](README_DOCKER.md).
@@ -32,7 +33,7 @@ En MySQL, `orders.alert_status_id` referencia a `alert_statuses.id`. Un pedido n
 
 Desde **Orders**, pulsa **Send alert** junto a un pedido para avisar al comprador. Si el cliente tiene teléfono, **Email** y **SMS** ya están seleccionados. Para enviar por correo, escribe el texto en **Email message (required)**. El botón de envío se habilita cuando hay un mensaje. Cada correo lo incluye junto al aviso del medicamento y el lote. Con `TWILIO_TRIAL_MODE=true`, el SMS usa la plantilla de atención al cliente `sms_customer_support`. Si el cliente no tiene teléfono, se envía solo el correo.
 
-Para alertar a varios compradores, marca los pedidos y pulsa **Alert selected**. La selección se conserva al cambiar de página o de filtro. Elige los lotes en **Lot numbers**. El resumen muestra cuántos pedidos coinciden, cuántos compradores están incluidos y cuántos mensajes corresponden a cada canal. Varias compras del mismo lote por la misma persona se agrupan en un aviso por canal. **Review recipients** permite consultar el detalle de 10 en 10. Si hay fallos, **Review unconfirmed deliveries** muestra los casos pendientes y puedes reintentar su envío.
+Para alertar a varios compradores, marca los pedidos y pulsa **Alert selected**. La selección se conserva al cambiar de página o de filtro. Elige los lotes en **Lot numbers**. El resumen muestra cuántos pedidos coinciden, cuántos compradores están incluidos y cuántos mensajes corresponden a cada canal. Varias compras del mismo lote por la misma persona se agrupan en un aviso por canal. **Review recipients** permite consultar el detalle de 10 en 10. Al confirmar, el correo queda en cola y el SMS se procesa en ese momento. Pulsa **Search** para actualizar el estado de las órdenes.
 
 El menú incluye las bandejas **Customers**, **Medications**, **Orders** y **Users**. Cada bandeja tiene un formulario de creación y acciones para ver, editar y eliminar registros según los permisos de la cuenta. En **Orders**, busca al cliente por nombre o correo y elige la fecha. En cada línea puedes buscar un medicamento por nombre o número de lote. **View** muestra los datos del pedido. Desde **Edit** puedes agregar o cambiar medicamentos y, con permiso de eliminación, quitar líneas. El pedido debe conservar al menos una línea.
 
@@ -96,12 +97,30 @@ ids=$(jq -c '[.data[].id]' <<< "$orders")
 payload=$(jq -n --arg lot "$lot" --arg fromDate "$start" --arg toDate "$end" --argjson ids "$ids" \
   '{lot:$lot, start_date:$fromDate, end_date:$toDate, order_ids:$ids, channels:["email"], body:"Please contact the pharmacy about your purchase."}')
 curl -sS "${auth[@]}" --json "$payload" "$api/alerts/send" | jq
+```
+
+Con los datos de ejemplo, la API responde con HTTP 202 y dos entradas `queued` en `data.deliveries`, una por cliente. Cuando la tarea procese la cola y SMTP acepte los mensajes, aparecerán dos correos en Mailtrap. Puedes consultar el historial con el siguiente comando.
+
+```bash
 curl -fsS "${auth[@]}" "$api/alerts" | jq '.data'
 ```
 
-Con los datos nuevos y SMTP configurado, espera dos entradas `sent` en `data.deliveries` y dos mensajes en Mailtrap, uno por cliente. Cada correo incluye el cliente, el lote, los medicamentos afectados, el mensaje de `body` y la indicación de contactar a la farmacia. Puedes añadir `subject` al JSON para cambiar el asunto.
+## Cómo se envía un correo en cola
 
-Repite el mismo envío para obtener `already_sent` y comprobar que no aparecen correos nuevos. El historial registra el usuario, el cliente, el pedido, el medicamento, el canal y la fecha. Si un canal funciona y otro falla, la API responde con `207` y el estado de cada intento. Si el proveedor devuelve un resultado incierto, comprueba su historial antes de reintentar.
+1. Al pulsar **Send**, Laravel guarda un trabajo `SendAlertEmail` en la tabla `jobs`, dentro de la cola `email-alerts`. El trabajo conserva el usuario que pulsó el botón, el comprador, el lote, los pedidos, el intervalo de compra y el mensaje.
+2. El servicio Docker `scheduler` mantiene activo el programador de Laravel. En `app/Console/Kernel.php` se indica que debe ejecutar `alerts:process-emails` cada minuto. El comando está en `app/Console/Commands/ProcessAlertEmails.php` y procesa los trabajos pendientes de la cola `email-alerts`.
+3. El trabajo comprueba qué compras siguen pendientes, prepara el correo y lo entrega a SMTP. Cuando el proveedor lo acepta, Laravel confirma el registro en `alerts` y actualiza el estado del pedido. Los pedidos ya notificados se omiten.
+4. Si falla el transporte, Laravel puede intentar el trabajo hasta tres veces, con una espera de al menos un minuto entre intentos. Si se agotan, el trabajo queda en `failed_jobs` y el pedido sigue pendiente de correo.
+
+Con la aplicación ya instalada, puedes iniciar el programador, consultar el horario y ver los trabajos que agotaron sus intentos desde `app/`.
+
+```bash
+docker compose up -d scheduler
+docker compose exec app php artisan schedule:list
+docker compose exec app php artisan queue:failed
+```
+
+Si ya estás dentro del contenedor `app` y quieres procesar los correos pendientes en ese momento, ejecuta `php artisan alerts:process-emails`.
 
 ## Decisiones de implementación
 

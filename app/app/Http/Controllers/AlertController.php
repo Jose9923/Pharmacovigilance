@@ -89,14 +89,21 @@ class AlertController extends Controller
             );
 
             if ($result['failed_customers'] === 0) {
+                if ($result['queued_customers'] > 0) {
+                    return ApiResponse::success($result, 'Alert emails queued for delivery', 202);
+                }
+
                 return ApiResponse::success($result, 'Alert request processed');
             }
 
-            if ($result['sent_customers'] > 0) {
+            if ($result['sent_customers'] > 0 || $result['queued_customers'] > 0) {
                 return ApiResponse::success($result, 'Some alerts could not be sent. Check the result for each delivery channel.', 207);
             }
 
             $statuses = array_column($result['deliveries'], 'status');
+            if (in_array('queue_failed', $statuses, true)) {
+                return ApiResponse::error('The email could not be added to the queue', 503, $result);
+            }
             if (in_array('failed', $statuses, true)) {
                 return ApiResponse::error('The provider did not confirm that it accepted the alert', 502, $result);
             }

@@ -11,7 +11,7 @@ const props = defineProps({
     filters: { type: Object, default: null },
     smsTrialMode: Boolean,
 });
-const emit = defineEmits(['close', 'sent', 'processed']);
+const emit = defineEmits(['close', 'submitted', 'processed']);
 const channels = [{ id: 'email', label: 'Email' }, { id: 'sms', label: 'SMS' }];
 const dateFormat = new Intl.DateTimeFormat('en-US', { dateStyle: 'long', timeZone: 'UTC' });
 const lots = new Map();
@@ -83,7 +83,7 @@ const reviewRows = computed(() => {
     return rows;
 });
 const failedRows = computed(() => reviewRows.value.filter(({ recipient }) =>
-    Object.keys(recipient.results).some(channel => !confirmed(recipient, channel))
+    Object.keys(recipient.results).some(channel => !requestAccepted(recipient, channel))
 ));
 const detailRows = computed(() => failedRows.value.length ? failedRows.value : reviewRows.value);
 const detailsOpen = ref(false);
@@ -116,8 +116,8 @@ function eligible(recipient, channel) {
     return channel === 'email' || Boolean(recipient.customer.phone?.trim());
 }
 
-function confirmed(recipient, channel) {
-    return ['sent', 'already_sent'].includes(recipient.results[channel]?.status);
+function requestAccepted(recipient, channel) {
+    return ['queued', 'sent', 'already_sent'].includes(recipient.results[channel]?.status);
 }
 
 const groups = computed(() => {
@@ -125,7 +125,7 @@ const groups = computed(() => {
     for (const plan of deliveryPlans.value) {
         const grouped = new Map();
         for (const recipient of plan.targets) {
-            const pending = selectedChannels.value.filter(channel => eligible(recipient, channel) && !confirmed(recipient, channel));
+            const pending = selectedChannels.value.filter(channel => eligible(recipient, channel) && !requestAccepted(recipient, channel));
             if (!pending.length) continue;
             const key = pending.join(',');
             if (!grouped.has(key)) grouped.set(key, { filters: plan.filters, channels: pending, recipients: [] });
@@ -143,12 +143,13 @@ const canSend = computed(() => !sending.value && groups.value.length > 0
 const deliveryCounts = computed(() => {
     const counts = {};
     for (const { id } of channels) {
-        const count = { eligible: 0, sent: 0, already_sent: 0, failed: 0 };
+        const count = { eligible: 0, queued: 0, queue_failed: 0, sent: 0, already_sent: 0, failed: 0 };
         for (const recipient of recipients.value) {
             if (eligible(recipient, id)) count.eligible++;
             const result = recipient.results[id];
             if (result) {
-                if (confirmed(recipient, id)) count[result.status]++;
+                if (requestAccepted(recipient, id)) count[result.status]++;
+                else if (result.status === 'queue_failed') count.queue_failed++;
                 else count.failed++;
             }
         }
@@ -161,11 +162,14 @@ const resultSummary = computed(() => {
     for (const channel of channels) {
         const count = deliveryCounts.value[channel.id];
         const outcomes = [];
+        if (count.queued) outcomes.push(count.queued + ' queued');
+        if (count.queue_failed) outcomes.push(count.queue_failed + ' could not be queued');
         if (count.sent) outcomes.push(count.sent + ' accepted for delivery');
         if (count.already_sent) outcomes.push(count.already_sent + ' previously sent');
         if (count.failed) outcomes.push(count.failed + ' unconfirmed');
         if (outcomes.length) messages.push(channel.label + ': ' + outcomes.join(', ') + '.');
     }
+    if (deliveryCounts.value.email.queued) messages.push('Use Search in Orders to refresh the delivery status.');
     return messages.join(' ');
 });
 const trialSmsOnly = computed(() => props.smsTrialMode && selectedChannels.value.length === 1 && selectedChannels.value[0] === 'sms');
@@ -179,7 +183,7 @@ const sendTitle = computed(() => {
 });
 
 function channelDisabled(channel) {
-    return recipients.value.every(recipient => !eligible(recipient, channel) || confirmed(recipient, channel));
+    return recipients.value.every(recipient => !eligible(recipient, channel) || requestAccepted(recipient, channel));
 }
 
 function deliveryMessage(recipient, channel) {
@@ -190,6 +194,8 @@ function deliveryMessage(recipient, channel) {
     const name = recipient.customer.name;
     const scope = recipient.orderIds.length === 1 ? 'this order' : 'these orders';
     switch (result.status) {
+        case 'queued': return `Email for ${name} is queued.`;
+        case 'queue_failed': return `Email for ${name} could not be added to the queue. Please retry.`;
         case 'sent': return `${trialSms ? 'Test SMS' : label} accepted for delivery to ${name}.`;
         case 'already_sent':
             if (trialSms) return `An SMS was already recorded for ${scope}. The test SMS to ${name} was skipped.`;
@@ -238,7 +244,7 @@ async function sendAlerts() {
         }
         if (open) {
             emit('processed');
-            if (!groups.value.length) emit('sent', resultSummary.value, targetOrderIds.value);
+            if (!groups.value.length) emit('submitted', resultSummary.value, targetOrderIds.value);
         }
     } finally {
         sending.value = false;
@@ -289,7 +295,7 @@ async function sendAlerts() {
                             <div v-if="selectedChannels.includes('email')"><span>Customer email</span><strong>{{ recipient.customer.email }}</strong></div>
                             <div v-if="selectedChannels.includes('sms')"><span>Customer phone</span><strong>{{ eligible(recipient, 'sms') ? recipient.customer.phone : 'No phone on file' }}</strong></div>
                             <template v-for="channel in channels" :key="channel.id">
-                                <div v-if="recipient.results[channel.id]" :class="{ 'dialog-error': !confirmed(recipient, channel.id) }">
+                                <div v-if="recipient.results[channel.id]" :class="{ 'dialog-error': !requestAccepted(recipient, channel.id) }">
                                     {{ deliveryMessage(recipient, channel.id) }}
                                 </div>
                             </template>

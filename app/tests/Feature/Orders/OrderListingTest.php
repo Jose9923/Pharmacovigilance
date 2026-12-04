@@ -95,6 +95,36 @@ class OrderListingTest extends TestCase
             ->assertJsonPath('pagination.last_page', 1);
     }
 
+    public function test_staff_with_alert_permission_can_choose_purchased_lots_without_a_search(): void
+    {
+        $this->actingAs($this->reader, 'api');
+        $firstMedication = Medication::create(['name' => 'First medication', 'lot_number' => '0007']);
+        $secondMedication = Medication::create(['name' => 'Second medication', 'lot_number' => '7']);
+        $older = $this->order('2024-04-01', $secondMedication);
+        $newer = $this->order('2024-04-02', $firstMedication);
+        $newer->medications()->attach($secondMedication->id);
+
+        $this->getJson('/api/orders')
+            ->assertOk()
+            ->assertJsonPath('pagination.total', 2)
+            ->assertJsonPath('data.0.id', $newer->id)
+            ->assertJsonCount(2, 'data.0.medications')
+            ->assertJsonPath('data.0.medications.0.name', $firstMedication->name)
+            ->assertJsonPath('data.0.medications.0.lot_number', '0007')
+            ->assertJsonPath('data.0.medications.1.lot_number', '7')
+            ->assertJsonPath('data.1.id', $older->id)
+            ->assertJsonCount(1, 'data.1.medications')
+            ->assertJsonPath('data.1.medications.0.lot_number', '7');
+
+        $this->reader->assignedRole->permissions()->detach(Permission::where('name', 'alerts.send')->firstOrFail()->id);
+
+        $this->getJson('/api/orders')
+            ->assertOk()
+            ->assertJsonPath('pagination.total', 2)
+            ->assertJsonMissingPath('data.0.medications')
+            ->assertJsonMissingPath('data.1.medications');
+    }
+
     public function test_lot_search_lists_each_matching_order_once(): void
     {
         $this->actingAs($this->reader, 'api');
@@ -128,6 +158,74 @@ class OrderListingTest extends TestCase
             ['2024-02-29 23:59:59', $this->customer->name, $this->customer->email, $this->customer->phone],
             ['2024-02-28 00:00:00', $this->customer->name, $this->customer->email, $this->customer->phone],
         ], $rows);
+    }
+
+    public function test_lot_list_searches_return_each_purchase_once_within_the_selected_dates(): void
+    {
+        $this->actingAs($this->reader, 'api');
+        $first = Medication::create(['name' => 'First', 'lot_number' => '0007']);
+        $second = Medication::create(['name' => 'Second', 'lot_number' => 'LOT-B']);
+        $unselected = Medication::create(['name' => 'Unselected', 'lot_number' => '7']);
+        $olderMedication = Medication::create(['name' => 'Older', 'lot_number' => '0007']);
+
+        $both = $this->order('2024-04-03 23:59:59', $first);
+        $both->medications()->attach($second);
+        $secondOnly = $this->order('2024-04-02', $second);
+        $firstOnly = $this->order('2024-04-01', $first);
+        $this->order('2024-04-01', $unselected);
+        $this->order('2024-03-31 23:59:59', $olderMedication);
+        $this->order('2024-04-04', $second);
+
+        $dates = '&start_date=2024-04-01&end_date=2024-04-03';
+        $query = '?lots[]=0007&lots[]=LOT-B'.$dates;
+        $orders = $this->getJson('/api/orders'.$query)
+            ->assertOk()
+            ->assertJsonPath('pagination.total', 3);
+        $this->assertSame([$both->id, $secondOnly->id, $firstOnly->id], array_column($orders->json('data'), 'id'));
+
+        $medications = $this->getJson('/api/medications/search'.$query)->assertOk();
+        $this->assertSame([$first->id, $second->id], array_column($medications->json('data'), 'id'));
+        $rows = $this->csvRows($this->get('/api/orders/export'.$query.'&per_page=1'));
+        $this->assertSame(self::COLUMNS, array_shift($rows));
+        $this->assertSame(['2024-04-03 23:59:59', '2024-04-02 00:00:00', '2024-04-01 00:00:00'], array_column($rows, 0));
+
+        $numericLots = $this->getJson('/api/medications/search?lots[]=0007&lots[]=7'.$dates)->assertOk();
+        $this->assertSame(['0007', '7'], array_column($numericLots->json('data'), 'lot_number'));
+
+        foreach (['/api/orders', '/api/medications/search'] as $endpoint) {
+            $single = $this->getJson($endpoint.'?lot=0007'.$dates)->assertOk();
+            $this->getJson($endpoint.'?lots[]=0007'.$dates)->assertOk()->assertExactJson($single->json());
+        }
+        $singleExport = $this->csvRows($this->get('/api/orders/export?lot=0007'.$dates));
+        $this->assertSame($singleExport, $this->csvRows($this->get('/api/orders/export?lots[]=0007'.$dates)));
+    }
+
+    #[DataProvider('invalidLotLists')]
+    public function test_order_listing_csv_and_medication_search_validate_lot_lists(array $filters, string $field): void
+    {
+        $this->actingAs($this->reader, 'api');
+
+        foreach (['/api/orders', '/api/orders/export', '/api/medications/search'] as $endpoint) {
+            $this->json('GET', $endpoint, $filters)
+                ->assertUnprocessable()
+                ->assertJsonValidationErrors($field);
+        }
+    }
+
+    public static function invalidLotLists(): array
+    {
+        return [
+            'singular and plural together' => [['lot' => '0007', 'lots' => ['7']], 'lot'],
+            'empty list' => [['lots' => []], 'lots'],
+            'scalar' => [['lots' => '0007'], 'lots'],
+            'associative array' => [['lots' => ['sample' => '0007']], 'lots'],
+            'empty element' => [['lots' => ['']], 'lots.0'],
+            'numeric element' => [['lots' => [7]], 'lots.0'],
+            'long element' => [['lots' => [str_repeat('x', 256)]], 'lots.0'],
+            'duplicate' => [['lots' => ['0007', '0007']], 'lots.1'],
+            'dates without a lot' => [['end_date' => '2024-04-01'], 'lot'],
+            'inverted dates' => [['lots' => ['7'], 'start_date' => '2024-04-02', 'end_date' => '2024-04-01'], 'end_date'],
+        ];
     }
 
     public function test_no_matches_return_an_empty_list_and_a_csv_containing_only_the_headers(): void
@@ -206,6 +304,7 @@ class OrderListingTest extends TestCase
             ->assertJsonPath('pagination.last_page', 2)
             ->assertJsonCount(1, 'data')
             ->assertJsonPath('data.0.id', $second->id)
+            ->assertJsonMissingPath('data.0.medications')
             ->assertJsonPath('data.0.medications_count', 1);
 
         $this->getJson('/api/orders?per_page=1&page=2')
@@ -280,6 +379,7 @@ class OrderListingTest extends TestCase
             'fractional page' => ['page=1.5', 'page'],
             'page size below one' => ['per_page=0', 'per_page'],
             'page size over limit' => ['per_page=101', 'per_page'],
+            'unknown alert status' => ['alert_status=read', 'alert_status'],
             'dates without lot' => ['start_date=2024-02-28', 'lot'],
             'invalid date' => ['lot=A&start_date=2024-02-30', 'start_date'],
             'inverted dates' => ['lot=A&start_date=2024-03-01&end_date=2024-02-29', 'end_date'],

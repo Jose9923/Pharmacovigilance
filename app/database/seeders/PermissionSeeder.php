@@ -20,7 +20,7 @@ class PermissionSeeder extends Seeder
     public function run(): void
     {
         foreach (self::NAMES as $name) {
-            DB::table('permissions')->insertOrIgnore(['name' => $name]);
+            DB::table('permissions')->insert(['name' => $name]);
         }
     }
 }

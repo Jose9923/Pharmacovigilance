@@ -30,17 +30,16 @@ class AlertRepository
         return Alert::query()->create($data);
     }
 
-    public function update(int $id, array $data): Alert
+    public function update(Alert $alert, array $data): Alert
     {
-        $alert = $this->findOrFail($id);
         $alert->update($data);
 
         return $alert;
     }
 
-    public function delete(int $id): void
+    public function delete(Alert $alert): void
     {
-        $this->findOrFail($id)->delete();
+        $alert->delete();
     }
 
     public function lockOrders(array $orderIds): Collection

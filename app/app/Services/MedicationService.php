@@ -66,6 +66,8 @@ class MedicationService
     {
         $range = PurchaseDateRange::fromFilters($filters);
 
-        return $this->medications->searchByLot($filters['lot'], $range->start, $range->endExclusive);
+        $lots = $filters['lots'] ?? [$filters['lot']];
+
+        return $this->medications->searchByLots($lots, $range->start, $range->endExclusive);
     }
 }

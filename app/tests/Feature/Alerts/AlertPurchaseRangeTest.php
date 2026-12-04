@@ -48,6 +48,7 @@ class AlertPurchaseRangeTest extends AlertTestCase
             $outsideRange = $this->postJson('/api/alerts/send', $filters + [
                 'order_ids' => [$startOrderId, $outsideOrderId],
                 'channels' => ['email', 'sms'],
+                'body' => self::EMAIL_MESSAGE,
             ]);
 
             $outsideRange->assertUnprocessable()
@@ -57,7 +58,7 @@ class AlertPurchaseRangeTest extends AlertTestCase
         Http::assertNothingSent();
         $this->assertDatabaseCount('alerts', 0);
 
-        $withinRange = $this->postJson('/api/alerts/send', $filters + ['order_ids' => $foundOrderIds]);
+        $withinRange = $this->postJson('/api/alerts/send', $filters + ['order_ids' => $foundOrderIds, 'body' => self::EMAIL_MESSAGE]);
 
         $withinRange->assertOk()
             ->assertJsonPath('data.sent_customers', 1);
@@ -103,7 +104,7 @@ class AlertPurchaseRangeTest extends AlertTestCase
         }
 
         $orderId = $this->createOrder();
-        $delivery = $this->postJson('/api/alerts/send', $filters + ['order_ids' => [$orderId]]);
+        $delivery = $this->postJson('/api/alerts/send', $filters + ['order_ids' => [$orderId], 'body' => self::EMAIL_MESSAGE]);
 
         $delivery->assertUnprocessable()
             ->assertJsonValidationErrors($error);

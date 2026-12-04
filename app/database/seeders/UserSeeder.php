@@ -13,16 +13,19 @@ class UserSeeder extends Seeder
     public function run(): void
     {
         $customer = Customer::where('email', 'ana@example.test')->firstOrFail();
-        User::firstOrCreate(
-            ['username' => 'cliente'],
-            ['role' => 'cliente', 'password' => 'password', 'customer_id' => $customer->id],
-        );
+        User::create([
+            'username' => 'cliente',
+            'role' => 'cliente',
+            'password' => 'password',
+            'customer_id' => $customer->id,
+        ]);
 
         foreach ([self::OPERATOR_USERNAME, 'administrador'] as $username) {
-            User::firstOrCreate(
-                ['username' => $username],
-                ['role' => $username, 'password' => 'password'],
-            );
+            User::create([
+                'username' => $username,
+                'role' => $username,
+                'password' => 'password',
+            ]);
         }
     }
 }

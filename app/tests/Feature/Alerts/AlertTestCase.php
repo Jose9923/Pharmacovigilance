@@ -17,6 +17,8 @@ abstract class AlertTestCase extends TestCase
 
     protected const LOT = 'LOT-013';
 
+    protected const EMAIL_MESSAGE = 'Please contact the pharmacy about your purchase.';
+
     protected const PHONE = '+12025550123';
 
     protected Customer $customer;

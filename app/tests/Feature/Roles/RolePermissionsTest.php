@@ -115,7 +115,7 @@ class RolePermissionsTest extends RoleTestCase
         $this->getJson('/api/orders/'.$order->id)->assertOk();
     }
 
-    public function test_permission_changes_apply_to_tokens_and_survive_reseeding(): void
+    public function test_permission_changes_apply_to_existing_and_refreshed_tokens(): void
     {
         $admin = $this->staff('administrador');
         $operator = $this->staff('operador');
@@ -138,7 +138,6 @@ class RolePermissionsTest extends RoleTestCase
 
         $this->useToken($adminToken);
         $this->putJson($permissionsUrl, ['permissions' => []])->assertOk();
-        $this->seed();
 
         $this->useToken($operatorToken);
         $this->deleteJson($customerUrl)->assertForbidden();

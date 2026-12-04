@@ -2,11 +2,9 @@
 
 namespace Tests;
 
-use Database\Seeders\RoleSeeder;
 use Illuminate\Foundation\Testing\Attributes\Seeder;
 use Illuminate\Foundation\Testing\TestCase as BaseTestCase;
+use Tests\Seeders\CatalogSeeder;
 
-#[Seeder(RoleSeeder::class)]
-abstract class TestCase extends BaseTestCase
-{
-}
+#[Seeder(CatalogSeeder::class)]
+abstract class TestCase extends BaseTestCase {}

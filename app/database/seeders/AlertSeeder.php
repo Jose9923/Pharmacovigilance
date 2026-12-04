@@ -3,6 +3,7 @@
 namespace Database\Seeders;
 
 use App\Models\Alert;
+use App\Models\AlertStatus;
 use App\Models\Order;
 use App\Models\User;
 use Illuminate\Database\Seeder;
@@ -12,19 +13,21 @@ class AlertSeeder extends Seeder
     public function run(): void
     {
         $operator = User::where('username', UserSeeder::OPERATOR_USERNAME)->firstOrFail();
-        $order = Order::where(OrderSeeder::orderAttributes('marta@example.test', 3))->firstOrFail();
+        $order = Order::findOrFail(OrderSeeder::MARTA_ORDER_ID);
         $medication = $order->medications()->where(MedicationSeeder::OTHER)->firstOrFail();
         $purchaseTimestamp = strtotime($order->purchase_date->format('Y-m-d H:i:s').' UTC');
         $sentAt = gmdate('Y-m-d H:i:s', $purchaseTimestamp + 24 * 60 * 60);
 
-        Alert::firstOrCreate([
+        Alert::create([
             'customer_id' => $order->customer_id,
             'order_id' => $order->id,
             'medication_id' => $medication->id,
             'channel' => 'email',
-        ], [
             'user_id' => $operator->id,
             'sent_at' => $sentAt,
         ]);
+
+        $order->alert_status_id = AlertStatus::SMS_PENDING;
+        $order->save();
     }
 }

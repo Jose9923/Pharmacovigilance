@@ -3,6 +3,7 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue';
 import { api } from '../api.js';
 import BaseDialog from './BaseDialog.vue';
 import BaseButton from './BaseButton.vue';
+import SearchableSelect from './SearchableSelect.vue';
 
 const props = defineProps({
     orderId: { type: Number, default: null },
@@ -25,6 +26,14 @@ const medicationError = ref('');
 const saveError = ref('');
 const controller = new AbortController();
 const title = computed(() => props.orderId ? 'Edit order' : 'Create order');
+const customerOptions = computed(() => customers.value.map(customer => ({
+    value: customer.id,
+    label: `${customer.name} · ${customer.email}`,
+})));
+const medicationOptions = computed(() => medications.value.map(medication => ({
+    value: medication.id,
+    label: `${medication.name} · Lot ${medication.lot_number}`,
+})));
 const needsFirstMedication = computed(() => medicationLines.value.length === 1 && !medicationLines.value[0].medicationId);
 const canSave = computed(() => customerId.value && purchaseDate.value && !saving.value
     && !loading.value && !loadError.value && !loadingMedications.value && !medicationError.value
@@ -146,12 +155,8 @@ onBeforeUnmount(() => controller.abort());
         <p v-else-if="loadError" class="notice notice--error" role="alert">{{ loadError }}</p>
         <p v-else-if="!customers.length" role="status">Create a customer before saving the order.</p>
         <form v-else id="order-header-form" class="record-form" @submit.prevent="save">
-            <label class="field">Customer
-                <select v-model="customerId" required :disabled="saving">
-                    <option disabled value="">Select a customer</option>
-                    <option v-for="customer in customers" :key="customer.id" :value="customer.id">{{ customer.name }} · {{ customer.email }}</option>
-                </select>
-            </label>
+            <SearchableSelect v-model="customerId" :options="customerOptions" label="Customer"
+                placeholder="Select a customer" search-label="Search customers" :disabled="saving" />
             <label class="field">Purchase date (UTC)
                 <input v-model="purchaseDate" type="datetime-local" step="1" required :disabled="saving">
             </label>
@@ -165,13 +170,10 @@ onBeforeUnmount(() => controller.abort());
                 <p v-else-if="!medications.length" role="status">Add a medication to the catalog before saving this order.</p>
                 <template v-else>
                     <div v-for="(line, index) in medicationLines" :key="line.key" class="flex min-w-0 items-end gap-2">
-                        <label class="field flex-1">Line {{ index + 1 }} · Medication and lot number
-                            <select :id="'order-medication-' + line.key" v-model="line.medicationId" required
-                                :aria-describedby="needsFirstMedication ? 'order-medication-hint' : undefined">
-                                <option value="" disabled>Select a medication</option>
-                                <option v-for="item in medications" :key="item.id" :value="item.id">{{ item.name }} · Lot {{ item.lot_number }}</option>
-                            </select>
-                        </label>
+                        <SearchableSelect :id="'order-medication-' + line.key" v-model="line.medicationId"
+                            class="min-w-0 flex-1" :options="medicationOptions" :label="`Line ${index + 1} · Medication and lot number`"
+                            placeholder="Select a medication" search-label="Search medications" :disabled="saving"
+                            :described-by="needsFirstMedication ? 'order-medication-hint' : undefined" />
                         <BaseButton v-if="!line.itemId || canDeleteItems" action="delete"
                             :disabled="medicationLines.length === 1"
                             :title="medicationLines.length === 1 ? 'At least one medication line is required' : 'Remove medication line ' + (index + 1)"

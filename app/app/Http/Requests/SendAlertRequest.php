@@ -16,6 +16,7 @@ class SendAlertRequest extends FormRequest
     public function rules(): array
     {
         $startDate = $this->input('start_date');
+        $includesEmail = $this->missing('channels') || in_array('email', $this->array('channels'), true);
 
         return [
             'lot' => ['bail', 'required', 'string', 'max:255'],
@@ -34,7 +35,7 @@ class SendAlertRequest extends FormRequest
             'channels' => ['sometimes', 'bail', 'required', 'list', 'min:1', 'max:2'],
             'channels.*' => ['bail', 'required', 'string', 'distinct:strict', 'in:email,sms'],
             'subject' => ['sometimes', 'bail', 'required', 'string', 'max:255', 'not_regex:/[\x00-\x1F\x7F]/'],
-            'body' => ['sometimes', 'bail', 'required', 'string', 'max:20000'],
+            'body' => ['bail', Rule::requiredIf($includesEmail), 'string', 'max:20000'],
         ];
     }
 
@@ -67,7 +68,7 @@ class SendAlertRequest extends FormRequest
             'subject.string' => 'The subject must be text.',
             'subject.max' => 'The subject may contain up to 255 characters.',
             'subject.not_regex' => 'Enter the subject on a single line without control characters.',
-            'body.required' => 'Enter the email body.',
+            'body.required' => 'Enter a message before sending the email.',
             'body.string' => 'The email body must be text.',
             'body.max' => 'The email body may contain up to 20,000 characters.',
         ];

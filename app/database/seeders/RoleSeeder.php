@@ -28,18 +28,15 @@ class RoleSeeder extends Seeder
         DB::beginTransaction();
 
         try {
-            $this->call(PermissionSeeder::class);
             $permissionIds = DB::table('permissions')->pluck('id', 'name');
 
             foreach (self::NAMES as $id => $name) {
-                $created = DB::table('roles')->insertOrIgnore(['id' => $id, 'name' => $name]);
-                if ($created) {
-                    foreach ($grants[$name] as $permission) {
-                        DB::table('role_permission')->insert([
-                            'role_id' => $id,
-                            'permission_id' => $permissionIds[$permission],
-                        ]);
-                    }
+                DB::table('roles')->insert(['id' => $id, 'name' => $name]);
+                foreach ($grants[$name] as $permission) {
+                    DB::table('role_permission')->insert([
+                        'role_id' => $id,
+                        'permission_id' => $permissionIds[$permission],
+                    ]);
                 }
             }
 

@@ -16,7 +16,7 @@ class PageRoutesTest extends TestCase
             '/pharmacovigilance/orders',
             '/pharmacovigilance/customers',
             '/pharmacovigilance/medications',
-            '/pharmacovigilance/manage-orders',
+            '/pharmacovigilance/my-orders',
             '/pharmacovigilance/users',
         ];
 
@@ -28,5 +28,11 @@ class PageRoutesTest extends TestCase
                 ->assertSee('<html lang="en">', false)
                 ->assertSee('id="pharmacovigilance"', false);
         }
+    }
+
+    public function test_old_orders_link_redirects_to_orders(): void
+    {
+        $this->get('/pharmacovigilance/manage-orders')
+            ->assertRedirect('/pharmacovigilance/orders');
     }
 }

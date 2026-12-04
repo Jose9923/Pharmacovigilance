@@ -13,7 +13,7 @@ class MedicationSeeder extends Seeder
 
     public function run(): void
     {
-        Medication::firstOrCreate(self::TARGET);
-        Medication::firstOrCreate(self::OTHER);
+        Medication::create(self::TARGET);
+        Medication::create(self::OTHER);
     }
 }

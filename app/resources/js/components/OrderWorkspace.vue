@@ -1,9 +1,13 @@
 <script setup>
-import BaseButton from './BaseButton.vue';
 import { computed, onBeforeUnmount, reactive, ref, watch } from 'vue';
 import { api, downloadOrders } from '../api.js';
 import AlertDialog from './AlertDialog.vue';
-import OrderDialog from './OrderDialog.vue';
+import BaseButton from './BaseButton.vue';
+import BaseDialog from './BaseDialog.vue';
+import CustomerDetails from './CustomerDetails.vue';
+import SearchableSelect from './SearchableSelect.vue';
+import OrderDetails from './OrderDetails.vue';
+import OrderForm from './OrderForm.vue';
 import OrdersTable from './OrdersTable.vue';
 import ViewHeading from './ViewHeading.vue';
 
@@ -23,49 +27,110 @@ function windowStart(end) {
     return isoDate(date);
 }
 
-const today = isoDate(new Date());
-const draft = reactive({ lot: '951357', start_date: windowStart(today), end_date: today });
+const statusOptions = [
+    { value: '', label: 'All statuses' },
+    { value: 'pending', label: 'Any pending' },
+    { value: 'sent', label: 'Sent' },
+    { value: 'email_pending', label: 'Email pending' },
+    { value: 'sms_pending', label: 'SMS pending' },
+];
+const draft = reactive({ lots: [], start_date: '', end_date: '', alert_status: '' });
 const appliedFilters = ref(null);
 const orders = ref([]);
 const selectedOrders = reactive(new Map());
 const selectedIds = computed(() => new Set(selectedOrders.keys()));
+const selectedOnPage = computed(() => orders.value.filter(order => selectedOrders.has(order.id)).length);
 const medications = ref([]);
+const lotOptions = ref([]);
+const loadingLots = ref(false);
+const lotError = ref('');
 const pagination = ref(null);
 const loading = ref(false);
+const loadError = ref('');
 const exporting = ref(false);
 const error = ref('');
 const notice = ref('');
 const dialog = ref(null);
+const deleting = ref(false);
+const deleteError = ref('');
 let activeRequest;
+let lotRequest;
+let requestedPage = 1;
 
 const canRead = computed(() => props.session.permissions.includes('operations.read'));
-const canAlert = computed(() => props.session.permissions.includes('alerts.send'));
-const filtersChanged = computed(() => appliedFilters.value && (
-    draft.lot.trim() !== appliedFilters.value.lot
-    || draft.start_date !== appliedFilters.value.start_date
-    || draft.end_date !== appliedFilters.value.end_date
-));
+const canWrite = computed(() => props.session.permissions.includes('operations.write'));
+const canDelete = computed(() => props.session.permissions.includes('operations.delete'));
+const canSendAlerts = computed(() => props.session.permissions.includes('alerts.send'));
+const filtersChanged = computed(() => {
+    const applied = appliedFilters.value;
+    const lots = applied?.lots ?? [];
+    return draft.lots.length !== lots.length || draft.lots.some(lot => !lots.includes(lot))
+        || draft.start_date !== (applied?.start_date ?? '') || draft.end_date !== (applied?.end_date ?? '')
+        || draft.alert_status !== (applied?.alert_status ?? '');
+});
+const dateFormat = new Intl.DateTimeFormat('en-US', { dateStyle: 'medium', timeStyle: 'medium', timeZone: 'UTC', hourCycle: 'h23' });
 
-async function loadOrders(filters, page, searchMedications) {
+function lotQuery(filters) {
+    const query = new URLSearchParams();
+    if (filters?.lots?.length) {
+        for (const lot of filters.lots) query.append('lots[]', lot);
+        query.set('start_date', filters.start_date);
+        query.set('end_date', filters.end_date);
+    }
+    return query;
+}
+
+function orderQuery(filters) {
+    const query = lotQuery(filters);
+    if (filters?.alert_status) query.set('alert_status', filters.alert_status);
+    return query;
+}
+
+async function loadLots() {
+    lotRequest?.abort();
+    const request = new AbortController();
+    lotRequest = request;
+    loadingLots.value = true;
+    lotError.value = '';
+    try {
+        const result = await api('/medications', { signal: request.signal });
+        if (request.signal.aborted) return;
+        const namesByLot = new Map();
+        for (const medication of result.data) {
+            const lot = medication.lot_number;
+            if (!namesByLot.has(lot)) namesByLot.set(lot, new Set());
+            namesByLot.get(lot).add(medication.name);
+        }
+        lotOptions.value = [...namesByLot.keys()].sort().map(lot => ({
+            value: lot,
+            label: lot + ' · ' + [...namesByLot.get(lot)].join(', '),
+        }));
+    } catch (cause) {
+        if (!request.signal.aborted) lotError.value = cause.message || 'Could not load lot numbers.';
+    } finally {
+        if (lotRequest === request) loadingLots.value = false;
+    }
+}
+
+async function loadOrders(page = 1, refreshMedications = false) {
     activeRequest?.abort();
     const request = new AbortController();
     activeRequest = request;
+    requestedPage = page;
     loading.value = true;
-    error.value = '';
-    notice.value = '';
-    dialog.value = null;
+    loadError.value = '';
 
     try {
-        const query = new URLSearchParams(filters);
-        const orderQuery = new URLSearchParams(query);
-        orderQuery.set('page', page);
+        const filters = appliedFilters.value;
+        const query = orderQuery(filters);
+        query.set('page', page);
         const options = { signal: request.signal };
         const [result, medicationResult] = await Promise.all([
-            api('/orders?' + orderQuery, options),
-            searchMedications ? api('/medications/search?' + query, options) : null,
+            api('/orders?' + query, options),
+            refreshMedications && filters?.lots?.length ? api('/medications/search?' + lotQuery(filters), options) : null,
         ]);
         if (request.signal.aborted) return;
-        if (page > result.pagination.last_page) return loadOrders(filters, result.pagination.last_page, searchMedications);
+        if (page > result.pagination.last_page) return loadOrders(result.pagination.last_page, refreshMedications);
 
         orders.value = result.data;
         for (const order of result.data) {
@@ -73,26 +138,38 @@ async function loadOrders(filters, page, searchMedications) {
         }
         pagination.value = result.pagination;
         if (medicationResult) medications.value = medicationResult.data;
-        appliedFilters.value = filters;
     } catch (exception) {
         if (!request.signal.aborted) {
-            error.value = exception.message || 'Could not load the orders.';
-            selectedOrders.clear();
+            loadError.value = exception.message || 'Could not load the orders.';
             orders.value = [];
             medications.value = [];
             pagination.value = null;
-            appliedFilters.value = null;
         }
     } finally {
         if (activeRequest === request) loading.value = false;
     }
 }
 
+function applyFilters(filters) {
+    medications.value = [];
+    error.value = '';
+    notice.value = '';
+    appliedFilters.value = filters;
+    Object.assign(draft, { lots: [], start_date: '', end_date: '', alert_status: '' }, filters);
+    loadOrders(1, true);
+}
+
 function search() {
     if (!canRead.value) return;
-    const lot = draft.lot.trim();
-    if (!lot) {
-        error.value = 'Enter the lot number.';
+    if (!draft.lots.length) {
+        const applied = appliedFilters.value;
+        const noDates = !draft.start_date && !draft.end_date;
+        const sameDates = draft.start_date === applied?.start_date && draft.end_date === applied?.end_date;
+        if (!noDates && !sameDates) {
+            error.value = 'Select at least one lot.';
+            return;
+        }
+        applyFilters(draft.alert_status ? { alert_status: draft.alert_status } : null);
         return;
     }
     const end = draft.end_date || isoDate(new Date());
@@ -101,24 +178,21 @@ function search() {
         error.value = 'The end date must be on or after the start date.';
         return;
     }
-    const filters = { lot, start_date: start, end_date: end };
-    selectedOrders.clear();
-    Object.assign(draft, filters);
-    loadOrders(filters, 1, true);
+    applyFilters({ lots: [...draft.lots], start_date: start, end_date: end, alert_status: draft.alert_status });
 }
 
 function changePage(page) {
-    if (!appliedFilters.value || loading.value || filtersChanged.value) return;
-    loadOrders(appliedFilters.value, page, false);
+    if (loading.value) return;
+    loadOrders(page);
 }
 
 async function exportResults() {
-    if (!appliedFilters.value || loading.value || exporting.value || filtersChanged.value) return;
+    if (!canRead.value || !orders.value.length || loading.value || exporting.value) return;
     const filters = appliedFilters.value;
     exporting.value = true;
     error.value = '';
     try {
-        await downloadOrders(new URLSearchParams(filters));
+        await downloadOrders(orderQuery(filters));
     } catch (exception) {
         if (appliedFilters.value === filters) error.value = exception.message || 'Could not download the CSV file.';
     } finally {
@@ -127,7 +201,7 @@ async function exportResults() {
 }
 
 function selectOrders(rows, checked) {
-    if (!canAlert.value || !appliedFilters.value || loading.value || filtersChanged.value) return;
+    if (!canSendAlerts.value || loading.value) return;
     for (const order of rows) {
         if (checked) selectedOrders.set(order.id, order);
         else selectedOrders.delete(order.id);
@@ -135,9 +209,12 @@ function selectOrders(rows, checked) {
 }
 
 function openDialog(mode, order = null) {
-    if (!canRead.value || loading.value || !appliedFilters.value) return;
+    if (!canRead.value || loading.value) return;
+    if ((mode === 'form' && !canWrite.value) || (mode === 'delete' && !canDelete.value)) return;
+    notice.value = '';
+    deleteError.value = '';
     if (mode === 'alert') {
-        if (!canAlert.value || filtersChanged.value) return;
+        if (!canSendAlerts.value) return;
         const recipients = order ? [order] : Array.from(selectedOrders.values());
         if (recipients.length) dialog.value = { mode, orders: recipients, bulk: !order };
         return;
@@ -145,16 +222,48 @@ function openDialog(mode, order = null) {
     dialog.value = { mode, order };
 }
 
-function alertSent(message) {
-    if (dialog.value?.bulk) selectedOrders.clear();
+function orderSaved(order, message) {
+    const created = !dialog.value?.order;
+    selectedOrders.delete(order.id);
+    dialog.value = created ? { mode: 'order', order } : null;
+    notice.value = message;
+    loadOrders(created ? 1 : pagination.value.current_page, true);
+}
+
+async function deleteOrder() {
+    if (deleting.value || !canDelete.value || dialog.value?.mode !== 'delete') return;
+    const order = dialog.value.order;
+    deleting.value = true;
+    deleteError.value = '';
+    try {
+        const result = await api('/orders/' + order.id, { method: 'DELETE' });
+        selectedOrders.delete(order.id);
+        dialog.value = null;
+        notice.value = result.message;
+        loadOrders(pagination.value.current_page, true);
+    } catch (cause) {
+        deleteError.value = cause.message;
+    } finally {
+        deleting.value = false;
+    }
+}
+
+function alertSent(message, coveredOrderIds) {
+    if (dialog.value?.bulk) {
+        for (const id of coveredOrderIds) selectedOrders.delete(id);
+    }
     dialog.value = null;
     notice.value = message;
 }
 
 watch(canRead, (hasPermission) => {
-    if (hasPermission) search();
-    else {
+    if (hasPermission) {
+        loadLots();
+        applyFilters(null);
+    } else {
         activeRequest?.abort();
+        lotRequest?.abort();
+        lotOptions.value = [];
         selectedOrders.clear();
         dialog.value = null;
         appliedFilters.value = null;
@@ -164,14 +273,19 @@ watch(canRead, (hasPermission) => {
     }
 }, { immediate: true });
 
-watch(canAlert, (hasPermission) => {
-    if (!hasPermission) {
+watch(canSendAlerts, (hasPermission) => {
+    if (hasPermission && canRead.value) {
+        loadOrders(pagination.value?.current_page ?? 1, true);
+    } else {
         selectedOrders.clear();
         if (dialog.value?.mode === 'alert') dialog.value = null;
     }
 });
 
-onBeforeUnmount(() => activeRequest?.abort());
+onBeforeUnmount(() => {
+    activeRequest?.abort();
+    lotRequest?.abort();
+});
 </script>
 
 <template>
@@ -180,13 +294,18 @@ onBeforeUnmount(() => activeRequest?.abort());
             You do not have permission to view orders.
         </p>
         <template v-else>
-            <section class="search-panel" aria-labelledby="medication-heading">
-                <ViewHeading id="medication-heading" :icon="icon">Medication search</ViewHeading>
-                <form class="search-fields" @submit.prevent="search">
-                    <label class="field">
-                        Lot number
-                        <input v-model="draft.lot" type="text" maxlength="255" required autocomplete="off">
-                    </label>
+            <section class="management-panel" aria-labelledby="results-heading" :aria-busy="loading">
+                <div class="management-heading orders-heading">
+                    <ViewHeading id="results-heading" :icon="icon">Orders</ViewHeading>
+                    <div class="results-actions">
+                        <BaseButton action="export" show-label :title="exporting ? 'Exporting…' : 'Export CSV'"
+                            :aria-busy="exporting" :disabled="!orders.length || loading || exporting" @click="exportResults">CSV</BaseButton>
+                        <BaseButton v-if="canWrite" action="add" title="Create order" :disabled="loading" @click="openDialog('form')" />
+                    </div>
+                </div>
+                <form class="search-fields" aria-label="Search orders" @submit.prevent="search">
+                    <SearchableSelect v-model="draft.lots" :options="lotOptions" label="Lot numbers" search-label="Search lots" multiple
+                        :placeholder="loadingLots ? 'Loading lots…' : 'Select lots'" :disabled="loadingLots || !lotOptions.length" />
                     <label class="field">
                         Start date
                         <input v-model="draft.start_date" type="date" :max="draft.end_date || '9999-12-31'">
@@ -195,76 +314,95 @@ onBeforeUnmount(() => activeRequest?.abort());
                         End date
                         <input v-model="draft.end_date" type="date" :min="draft.start_date || undefined" max="9999-12-31">
                     </label>
-                    <BaseButton action="search" title="Search" class="search-button" type="submit" />
-                </form>
-            </section>
-
-            <p v-if="error" class="notice notice--error" role="alert">{{ error }}</p>
-            <p v-if="notice" class="notice" role="status">{{ notice }}</p>
-            <section class="results-panel" aria-labelledby="results-heading" :aria-busy="loading">
-                <div class="results-heading">
-                    <div>
-                        <ViewHeading id="results-heading" icon="orders">Order results</ViewHeading>
-                        <p v-if="appliedFilters && !loading" class="applied-lot">
-                            Lot <strong>{{ appliedFilters.lot }}</strong>
-                            <template v-if="medications.length"> · {{ medications.map(medication => medication.name).join(', ') }}</template>
-                        </p>
+                    <SearchableSelect v-model="draft.alert_status" :options="statusOptions" label="Alert status" search-label="Search statuses" />
+                    <div class="filter-actions">
+                        <BaseButton action="search" title="Search" show-label type="submit" />
+                        <BaseButton action="close" title="Clear filters" :disabled="!appliedFilters && !filtersChanged"
+                            @click="applyFilters(null)" />
                     </div>
-                    <div class="results-actions">
-                        <template v-if="canAlert">
-                            <span v-if="selectedOrders.size" class="selection-count" role="status">
-                                {{ selectedOrders.size }} {{ selectedOrders.size === 1 ? 'order' : 'orders' }} selected
-                            </span>
-                            <BaseButton v-if="selectedOrders.size" action="close" title="Clear selection"
-                                :disabled="loading" @click="selectedOrders.clear()" />
-                            <BaseButton action="alert" title="Alert selected" show-label
-                                :disabled="!selectedOrders.size || loading || filtersChanged" @click="openDialog('alert')" />
-                        </template>
-                        <BaseButton action="export" :title="exporting ? 'Exporting…' : 'Export CSV'"
-                            :aria-busy="exporting" :disabled="!orders.length || loading || exporting || filtersChanged" @click="exportResults" />
+                </form>
+                <div v-if="lotError" class="notice notice--error" role="alert">
+                    {{ lotError }} <BaseButton action="retry" title="Reload lot numbers" @click="loadLots" />
+                </div>
+                <p v-else-if="!loadingLots && !lotOptions.length" class="applied-lot" role="status">No medication lots registered.</p>
+                <p v-if="appliedFilters?.lots?.length && !loading" class="applied-lot">
+                    {{ appliedFilters.lots.length === 1 ? 'Lot' : 'Lots' }} <strong>{{ appliedFilters.lots.join(', ') }}</strong>
+                    <template v-if="medications.length"> · {{ [...new Set(medications.map(medication => medication.name))].join(', ') }}</template>
+                </p>
+                <p v-else-if="lotOptions.length && !appliedFilters" class="applied-lot">Lot searches default to the last 30 days.</p>
+                <p v-if="filtersChanged && !loading" class="filter-reminder" role="status">
+                    Select Search to apply your filters.
+                </p>
+                <p v-if="error" class="notice notice--error" role="alert">{{ error }}</p>
+                <p v-if="notice" class="notice" role="status">{{ notice }}</p>
+                <div v-if="canSendAlerts" class="selection-toolbar">
+                    <div class="selection-actions">
+                        <label class="page-selection">
+                            <input type="checkbox" :disabled="loading || !orders.length"
+                                :checked="orders.length > 0 && selectedOnPage === orders.length"
+                                :indeterminate.prop="selectedOnPage > 0 && selectedOnPage < orders.length"
+                                @change="selectOrders(orders, $event.target.checked)">
+                            <span>Select all orders on this page</span>
+                        </label>
+                        <BaseButton action="alert" title="Alert selected" show-label
+                            :disabled="!selectedOrders.size || loading" @click="openDialog('alert')" />
                     </div>
                 </div>
-                <p v-if="filtersChanged && !loading" class="filter-reminder" role="status">
-                    Select Search to apply the new lot number or dates.
-                </p>
-                <p v-if="loading" class="results-message" role="status">Searching orders…</p>
-                <OrdersTable v-else-if="pagination" :orders="orders" :pagination="pagination" :can-alert="canAlert"
-                    :selected-ids="selectedIds" :filters-changed="Boolean(filtersChanged)"
+                <p v-if="loading" class="results-message" role="status">Loading orders…</p>
+                <div v-else-if="loadError" class="notice notice--error" role="alert">
+                    {{ loadError }} <BaseButton action="retry" title="Reload orders" @click="loadOrders(requestedPage, true)" />
+                </div>
+                <OrdersTable v-else-if="pagination" :orders="orders" :pagination="pagination" :can-alert="canSendAlerts"
+                    :can-write="canWrite" :can-delete="canDelete" :filtered="Boolean(appliedFilters)"
+                    :selected-ids="selectedIds"
                     @select-orders="selectOrders" @page="changePage" @open="openDialog" />
             </section>
         </template>
     </div>
 
     <AlertDialog v-if="dialog?.mode === 'alert'" :orders="dialog.orders" :filters="appliedFilters" :sms-trial-mode="smsTrialMode"
-        @close="dialog = null" @sent="alertSent" />
-    <OrderDialog v-else-if="dialog" :mode="dialog.mode" :order="dialog.order" @close="dialog = null" />
+        @close="dialog = null" @sent="alertSent" @processed="loadOrders(requestedPage)" />
+    <OrderForm v-else-if="dialog?.mode === 'form' && canWrite" :order-id="dialog.order?.id" :can-delete-items="canDelete"
+        @saved="orderSaved" @close="dialog = null" />
+    <OrderDetails v-else-if="dialog?.mode === 'order'" :order-id="dialog.order.id" :initial-notice="notice" @close="dialog = null" />
+    <CustomerDetails v-else-if="dialog?.mode === 'buyer'" :customer-id="dialog.order.customer_id" @close="dialog = null" />
+    <BaseDialog v-else-if="dialog?.mode === 'delete' && canDelete" :icon="icon" title="Delete order" :busy="deleting" @close="dialog = null">
+        <p>Delete the order for <strong>{{ dialog.order.customer.name }}</strong> from
+            {{ dateFormat.format(new Date(dialog.order.purchase_date)) }} UTC and its medication lines?</p>
+        <p>Orders with recorded alerts cannot be deleted.</p>
+        <p v-if="deleteError" class="notice notice--error" role="alert">{{ deleteError }}</p>
+        <template #actions>
+            <BaseButton action="cancel" title="Cancel" :disabled="deleting" @click="dialog = null" />
+            <BaseButton action="delete" title="Confirm order deletion" :disabled="deleting" @click="deleteOrder" />
+        </template>
+    </BaseDialog>
 </template>
 
 <style scoped>
-.workspace-main { display: grid; gap: 12px; }
-.search-panel, .results-panel { min-width: 0; background: var(--surface); border: 1px solid var(--border); border-radius: 3px; }
-.search-panel { padding: 16px 18px 18px; }
-.workspace-main h2 { margin: 0; color: var(--navy); font-size: 1.18rem; font-weight: 650; letter-spacing: -.015em; }
-.search-fields { margin-top: 12px; border-top: 1px solid var(--border); padding-top: 12px; display: grid; grid-template-columns: minmax(140px, 1.6fr) repeat(2, minmax(145px, 1fr)) auto; align-items: end; gap: 16px; }
-.search-fields .field, .search-fields input { min-width: 0; }
-.search-button { justify-self: end; }
-.results-panel { overflow: hidden; }
-.results-heading { padding: 14px var(--table-inset); display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 15px; background: #f6f8fa; }
+.search-fields { padding: 14px var(--table-inset); border-top: 1px solid var(--border); display: grid; grid-template-columns: minmax(135px, 1.6fr) repeat(2, minmax(130px, 1fr)) minmax(125px, 1fr) auto; align-items: end; gap: 12px; }
+.search-fields .field, .search-fields input, .search-fields select { min-width: 0; }
+.filter-actions { display: flex; gap: 6px; }
+.orders-heading { flex-wrap: wrap; }
 .results-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
-.selection-count { color: var(--muted); font-size: .9rem; }
-.applied-lot { margin: 5px 0 0; color: var(--muted); font-size: .9rem; overflow-wrap: anywhere; }
+.selection-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 16px; margin: 12px var(--table-inset) 0; }
+.selection-actions, .page-selection { display: inline-flex; align-items: center; gap: 8px; }
+.selection-actions { max-width: 100%; }
+.selection-actions button { flex: none; }
+.page-selection { min-height: 32px; font-size: .9rem; color: var(--navy); }
+.page-selection input { flex: none; width: 18px; height: 18px; margin: 0; accent-color: var(--teal); }
+.applied-lot { margin: 0 var(--table-inset) 10px; color: var(--muted); font-size: .9rem; overflow-wrap: anywhere; }
 .applied-lot strong { font-weight: 600; color: var(--ink); }
 .results-message { margin: 0; padding: 30px 20px; text-align: center; color: var(--muted); border-top: 1px solid var(--border); }
 .filter-reminder { margin: 0; padding: 10px 25px; background: #f8f3e7; color: #644b14; font-size: .9rem; }
-@media (max-width: 760px) {
-    .workspace-main { gap: 10px; }
+@media (max-width: 1080px) {
     .search-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-    .search-panel { padding: 17px; }
+}
+@media (max-width: 760px) {
+    .page-selection { min-height: 44px; }
 }
 @media (max-width: 480px) {
-    .search-fields { gap: 12px; }
-    .search-fields .field:first-child, .search-button { grid-column: 1 / -1; }
-    .results-heading { align-items: flex-start; }
+    .search-fields > :first-child, .filter-actions { grid-column: 1 / -1; }
+    .orders-heading { align-items: flex-start; }
 }
 @media (max-width: 370px) {
     .search-fields { grid-template-columns: minmax(0, 1fr); }

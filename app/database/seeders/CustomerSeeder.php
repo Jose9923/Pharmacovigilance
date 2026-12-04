@@ -20,7 +20,7 @@ class CustomerSeeder extends Seeder
         ];
 
         foreach ($examples as $customer) {
-            Customer::firstOrCreate(['email' => $customer['email']], $customer);
+            Customer::create($customer);
         }
     }
 }

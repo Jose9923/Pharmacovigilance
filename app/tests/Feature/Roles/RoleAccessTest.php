@@ -199,7 +199,11 @@ class RoleAccessTest extends RoleTestCase
         $details->assertJsonPath('data.medications.0.id', $medicationId);
         $details->assertJsonPath('data.medications.1.pivot.id', $line->json('data.id'));
 
-        $send = $this->postJson('/api/alerts/send', ['lot' => 'A-101', 'order_ids' => [$orderId]]);
+        $send = $this->postJson('/api/alerts/send', [
+            'lot' => 'A-101',
+            'order_ids' => [$orderId],
+            'body' => 'Please contact the pharmacy.',
+        ]);
         $send->assertOk();
         $send->assertJsonPath('data.sent_customers', 1);
         $this->assertDatabaseHas('alerts', ['order_id' => $orderId, 'user_id' => $operator->id]);

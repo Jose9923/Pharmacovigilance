@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Models\OrderItem;
 use App\Repositories\OrderItemRepository;
+use App\Repositories\OrderRepository;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\DB;
 use Symfony\Component\HttpKernel\Exception\ConflictHttpException;
@@ -11,7 +12,7 @@ use Throwable;
 
 class OrderItemService
 {
-    public function __construct(private readonly OrderItemRepository $items) {}
+    public function __construct(private readonly OrderItemRepository $items, private readonly OrderRepository $orders) {}
 
     public function all(): Collection
     {
@@ -30,6 +31,7 @@ class OrderItemService
         try {
             $this->items->lockOrders([(int) $data['order_id']]);
             $item = $this->items->create($data);
+            $this->orders->refreshAlertStatuses([$item->order_id]);
             DB::commit();
 
             return $item;
@@ -55,6 +57,7 @@ class OrderItemService
             }
 
             $item = $this->items->update($item, $data);
+            $this->orders->refreshAlertStatuses([$original->order_id, $item->order_id]);
             DB::commit();
 
             return $item;
@@ -74,6 +77,7 @@ class OrderItemService
             $item = $this->lockForChange($original, (int) $original->order_id);
             $this->ensurePurchaseCanBeRemoved($item, removesLine: true);
             $this->items->delete($item);
+            $this->orders->refreshAlertStatuses([$item->order_id]);
             DB::commit();
         } catch (Throwable $exception) {
             DB::rollBack();

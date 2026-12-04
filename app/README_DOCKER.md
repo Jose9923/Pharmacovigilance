@@ -152,7 +152,7 @@ Con el permiso `alerts.send`, llama a `POST /api/alerts/send` con el lote y los 
 {"lot":"951357","order_ids":[1],"channels":["email","sms"],"subject":"Safety alert for lot 951357","body":"Contact the pharmacy about lot 951357 from your purchase."}
 ```
 
-`subject` y `body` son opcionales y solo afectan al correo. El asunto predeterminado es «Medication safety alert». La plantilla incluye el cliente, el lote, los medicamentos y la indicación de contactar a la farmacia. El texto de `body` se añade a esa información y admite saltos de línea.
+El campo `body` es obligatorio cuando el envío incluye correo y admite saltos de línea. La plantilla añade el cliente, el lote, los medicamentos y la indicación de contactar a la farmacia. El campo `subject` es opcional y su valor predeterminado es «Medication safety alert».
 
 Para correo, usa `MAIL_MAILER=smtp`, `MAIL_HOST=sandbox.smtp.mailtrap.io` y `MAIL_PORT=2525` en el `.env`. Rellena `MAIL_USERNAME` y `MAIL_PASSWORD` con las credenciales SMTP de tu sandbox. Mailtrap captura allí los mensajes de prueba.
 

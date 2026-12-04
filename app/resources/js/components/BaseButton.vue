@@ -34,7 +34,7 @@ const variants = {
     <button :type="type" :title="title" :aria-label="title" class="btn"
         :class="['btn--' + variants[action], { 'btn--icon': action !== 'login' && !showLabel }]">
         <AppIcon v-if="action !== 'login'" :name="action" :size="19" />
-        <template v-if="action === 'login' || showLabel">{{ title }}</template>
+        <slot v-if="action === 'login' || showLabel">{{ title }}</slot>
     </button>
 </template>
 

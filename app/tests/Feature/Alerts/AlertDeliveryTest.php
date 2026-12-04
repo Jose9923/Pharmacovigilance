@@ -297,6 +297,7 @@ class AlertDeliveryTest extends AlertTestCase
             'lot' => self::LOT,
             'order_ids' => [$orderId],
             'channels' => $channels,
+            'body' => self::EMAIL_MESSAGE,
         ]);
 
         $response->assertUnprocessable()
@@ -319,6 +320,9 @@ class AlertDeliveryTest extends AlertTestCase
     private function sendAlert(array $orderIds, ?array $channels = null): TestResponse
     {
         $payload = ['lot' => self::LOT, 'order_ids' => $orderIds];
+        if ($channels === null || in_array('email', $channels, true)) {
+            $payload['body'] = self::EMAIL_MESSAGE;
+        }
         if ($channels !== null) {
             $payload['channels'] = $channels;
         }

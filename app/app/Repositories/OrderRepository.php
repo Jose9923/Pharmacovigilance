@@ -6,12 +6,23 @@ use App\Models\Order;
 use App\Models\OrderItem;
 use App\Models\User;
 use App\Services\PurchaseDateRange;
+use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Query\Builder as QueryBuilder;
+use Illuminate\Database\Query\JoinClause;
 use Illuminate\Pagination\LengthAwarePaginator;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\LazyCollection;
 
 class OrderRepository
 {
+    private const ALERT_STATUS = "CASE
+        WHEN email_status = 'sent' AND sms_status = 'pending' THEN 'sms_pending'
+        WHEN email_status = 'sent' THEN 'sent'
+        WHEN sms_status = 'sent' THEN 'email_pending'
+        ELSE 'pending'
+    END";
+
     public function create(array $data): Order
     {
         $order = Order::query()->create([
@@ -26,13 +37,15 @@ class OrderRepository
 
     public function paginate(array $filters, ?PurchaseDateRange $range, User $viewer): LengthAwarePaginator
     {
-        $orders = $this->listing($filters, $range, $viewer);
+        $orders = $this->listing($filters, $range, $viewer, includeStatus: true);
         if ($viewer->role === 'cliente') {
             $orders->selectRaw('(
                 SELECT COUNT(*)
                 FROM order_items
                 WHERE order_items.order_id = orders.id
             ) AS medications_count');
+        } elseif (in_array('alerts.send', $viewer->permissions(), true)) {
+            $orders->with('medications:id,name,lot_number');
         }
 
         return QueryPagination::paginate(
@@ -44,7 +57,7 @@ class OrderRepository
 
     public function forExport(array $filters, ?PurchaseDateRange $range, User $viewer): LazyCollection
     {
-        return $this->listing($filters, $range, $viewer)->lazy(500);
+        return $this->listing($filters, $range, $viewer, includeStatus: false)->lazy(500);
     }
 
     private function visibleTo(User $viewer): Builder
@@ -58,21 +71,102 @@ class OrderRepository
         return $query;
     }
 
-    private function listing(array $filters, ?PurchaseDateRange $range, User $viewer): Builder
+    private function listing(array $filters, ?PurchaseDateRange $range, User $viewer, bool $includeStatus): Builder
     {
-        $query = $this->visibleTo($viewer)
-            ->select(['id', 'customer_id', 'purchase_date'])
-            ->with('customer:id,name,email,phone')
-            ->orderByDesc('purchase_date')
-            ->orderByDesc('id');
+        $status = $filters['alert_status'] ?? null;
+        if ($viewer->role === 'cliente' && $status !== null) {
+            throw new AuthorizationException('Only staff can filter orders by alert status.');
+        }
 
+        $query = $this->visibleTo($viewer)
+            ->select(['orders.id', 'orders.customer_id', 'orders.purchase_date']);
+
+        $lots = [];
         if ($range !== null) {
+            $lots = $filters['lots'] ?? [$filters['lot']];
             $query->where('purchase_date', '>=', $range->start)
                 ->where('purchase_date', '<', $range->endExclusive)
-                ->whereRelation('medications', 'lot_number', '=', $filters['lot']);
+                ->whereHas('medications', function (Builder $medications) use ($lots) {
+                    $medications->whereIn('lot_number', $lots);
+                });
+        }
+
+        if ($viewer->role !== 'cliente' && ($includeStatus || $status !== null)) {
+            $query = $this->withAlertStatus($query, $lots, $status);
+        }
+
+        return $query->with('customer:id,name,email,phone')
+            ->orderByDesc('orders.purchase_date')
+            ->orderByDesc('orders.id');
+    }
+
+    private function withAlertStatus(Builder $orders, array $lots, ?string $filter): Builder
+    {
+        $orders->join('customers', 'customers.id', '=', 'orders.customer_id')
+            ->addSelect('orders.alert_status_id')
+            ->selectSub($this->channelStatus('email', $lots), 'email_status')
+            ->selectSub($this->channelStatus('sms', $lots), 'sms_status');
+
+        $query = Order::query()->fromSub($orders, 'orders')->select('orders.*');
+        if ($lots === []) {
+            $query->join('alert_statuses', 'alert_statuses.id', '=', 'orders.alert_status_id');
+            $overallStatus = 'alert_statuses.name';
+        } else {
+            $overallStatus = self::ALERT_STATUS;
+        }
+        $query->selectRaw("$overallStatus AS alert_status");
+
+        if ($filter === 'email_pending') {
+            $query->where('email_status', 'pending');
+        } elseif ($filter === 'sms_pending') {
+            $query->where('sms_status', 'pending');
+        } elseif ($filter === 'pending') {
+            $query->whereRaw("$overallStatus != ?", ['sent']);
+        } elseif ($filter !== null) {
+            $query->whereRaw("$overallStatus = ?", [$filter]);
         }
 
         return $query;
+    }
+
+    public function refreshAlertStatuses(array $orderIds): void
+    {
+        if ($orderIds === []) {
+            return;
+        }
+
+        $channels = DB::table('customers')
+            ->whereColumn('customers.id', 'orders.customer_id')
+            ->selectSub($this->channelStatus('email', []), 'email_status')
+            ->selectSub($this->channelStatus('sms', []), 'sms_status');
+
+        $status = DB::query()->fromSub($channels, 'channels')
+            ->join('alert_statuses', 'alert_statuses.name', '=', DB::raw(self::ALERT_STATUS))
+            ->select('alert_statuses.id');
+
+        DB::table('orders')->whereIntegerInRaw('id', $orderIds)->update(['alert_status_id' => $status]);
+    }
+
+    private function channelStatus(string $channel, array $lots): QueryBuilder
+    {
+        $items = DB::table('order_items')
+            ->whereColumn('order_items.order_id', 'orders.id')
+            ->leftJoin('alerts', function (JoinClause $join) use ($channel) {
+                $join->on('alerts.order_id', '=', 'order_items.order_id')
+                    ->on('alerts.medication_id', '=', 'order_items.medication_id')
+                    ->where('alerts.channel', $channel);
+            });
+
+        if ($lots !== []) {
+            $items->join('medications', 'medications.id', '=', 'order_items.medication_id')
+                ->whereIn('medications.lot_number', $lots);
+        }
+
+        return $items->selectRaw("CASE
+            WHEN ? = 'sms' AND NULLIF(TRIM(customers.phone), '') IS NULL THEN 'unavailable'
+            WHEN COUNT(*) > 0 AND COUNT(alerts.id) = COUNT(*) THEN 'sent'
+            ELSE 'pending'
+        END", [$channel]);
     }
 
     public function lockForUpdate(int $id): Order

@@ -3,6 +3,7 @@
 namespace App\Repositories;
 
 use App\Models\Customer;
+use App\Models\Order;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Pagination\LengthAwarePaginator;
 
@@ -33,9 +34,14 @@ class CustomerRepository
         return Customer::query()->create($data);
     }
 
-    public function update(int $id, array $data): Customer
+    public function lockOrderIds(int $customerId): array
     {
-        $customer = $this->findOrFail($id);
+        return Order::query()->where('customer_id', $customerId)
+            ->orderBy('id')->lockForUpdate()->pluck('id')->all();
+    }
+
+    public function update(Customer $customer, array $data): Customer
+    {
         $customer->update($data);
 
         return $customer;

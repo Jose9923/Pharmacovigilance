@@ -6,6 +6,7 @@ use App\Exceptions\AlertDeliveryException;
 use App\Mail\MessageMail;
 use App\Models\Alert;
 use App\Repositories\AlertRepository;
+use App\Repositories\OrderRepository;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -17,7 +18,11 @@ use Throwable;
 
 class AlertService
 {
-    public function __construct(private readonly AlertRepository $alerts, private readonly SmsService $sms) {}
+    public function __construct(
+        private readonly AlertRepository $alerts,
+        private readonly SmsService $sms,
+        private readonly OrderRepository $orders,
+    ) {}
 
     public function all(): Collection
     {
@@ -37,6 +42,7 @@ class AlertService
             $purchase = $this->purchaseFields($data['order_id'], $data['medication_id'], $data['channel'] ?? 'email');
 
             $alert = $this->alerts->create($purchase + ['user_id' => $actorId, 'sent_at' => $data['sent_at']]);
+            $this->orders->refreshAlertStatuses([$alert->order_id]);
             DB::commit();
 
             return $alert;
@@ -49,18 +55,21 @@ class AlertService
 
     public function update(int $id, array $data): Alert
     {
+        $original = $this->alerts->findOrFail($id);
+        $orderId = (int) ($data['order_id'] ?? $original->order_id);
         DB::beginTransaction();
 
         try {
-            $alert = $this->alerts->lockAlert($id);
+            $alert = $this->lockForChange($original, $orderId);
             $purchase = $this->purchaseFields(
-                $data['order_id'] ?? $alert->order_id,
+                $orderId,
                 $data['medication_id'] ?? $alert->medication_id,
                 $data['channel'] ?? $alert->channel,
                 $id,
             );
 
-            $alert = $this->alerts->update($id, $purchase + ['sent_at' => $data['sent_at'] ?? $alert->sent_at]);
+            $alert = $this->alerts->update($alert, $purchase + ['sent_at' => $data['sent_at'] ?? $alert->sent_at]);
+            $this->orders->refreshAlertStatuses([$original->order_id, $orderId]);
             DB::commit();
 
             return $alert;
@@ -73,7 +82,30 @@ class AlertService
 
     public function delete(int $id): void
     {
-        $this->alerts->delete($id);
+        $original = $this->alerts->findOrFail($id);
+        DB::beginTransaction();
+
+        try {
+            $alert = $this->lockForChange($original, (int) $original->order_id);
+            $this->alerts->delete($alert);
+            $this->orders->refreshAlertStatuses([$alert->order_id]);
+            DB::commit();
+        } catch (Throwable $exception) {
+            DB::rollBack();
+
+            throw $exception;
+        }
+    }
+
+    private function lockForChange(Alert $original, int $orderId): Alert
+    {
+        $this->alerts->lockOrders([$original->order_id, $orderId]);
+        $alert = $this->alerts->lockAlert($original->id);
+        if ((int) $alert->order_id !== (int) $original->order_id) {
+            throw new ConflictHttpException('This alert has moved to another order. Reload it and try again.');
+        }
+
+        return $alert;
     }
 
     private function purchaseFields(int $orderId, int $medicationId, string $channel, ?int $exceptId = null): array
@@ -184,6 +216,7 @@ class AlertService
 
             // La auditoría se confirma únicamente si el transporte acepta el mensaje.
             $this->alerts->recordSent($actorId, $customerId, $purchases, $channel);
+            $this->orders->refreshAlertStatuses($orderIds);
             if ($channel === 'sms') {
                 $status = $this->sms->send($customer->phone, $lot);
                 if ($status !== 'sent') {

@@ -24,17 +24,21 @@ Para ver los correos, abre tu sandbox de Mailtrap y copia sus credenciales SMTP 
 
 ## Demostración del lote 951357
 
-Para probarlo en el navegador, abre [Pharmacovigilance](http://localhost:8083/pharmacovigilance/login). Entra con el usuario `operador` y la contraseña de demostración `password`. La pantalla carga los últimos 30 días del lote `951357`. Desde la tabla puedes ver el pedido o el comprador, exportar los resultados y confirmar el envío de una alerta.
+Para probarlo en el navegador, abre [Pharmacovigilance](http://localhost:8083/pharmacovigilance/login). Entra con el usuario `operador` y la contraseña de demostración `password`. **Orders** abre con todos los pedidos. Abre **Lot numbers**, escribe parte del lote o del nombre del medicamento y pulsa los lotes que quieras incluir. Cada lote seleccionado tiene una **×** para quitarlo. Pulsa **Search** para ver los pedidos que contienen cualquiera de ellos. Un pedido que contiene dos lotes seleccionados aparece una sola vez. Si dejas las fechas vacías, la búsqueda cubre los últimos 30 días. **Clear filters** vuelve a mostrar todos los pedidos. **Export CSV** descarga los resultados de todas las páginas con los mismos filtros.
 
-En **Lot search**, abre **Send alert** y confirma con el botón de enviar. Si el cliente tiene teléfono, **Email** y **SMS** ya están seleccionados. El correo incluye el medicamento y el lote. Con `TWILIO_TRIAL_MODE=true`, el SMS usa la plantilla de atención al cliente `sms_customer_support`. Si el cliente no tiene teléfono, se envía solo el correo.
+Para ver qué falta por enviar, elige **Any pending** en **Alert status** y pulsa **Search**. Este filtro reúne todos los pedidos con envíos pendientes. **Email pending** y **SMS pending** permiten buscar lo que falta por cada canal. Al seleccionar lotes, la bandeja muestra el estado de esos lotes. Con el selector vacío, muestra el estado de todo el pedido.
 
-Para alertar a varios compradores, marca los pedidos en **Lot search**. Puedes marcar una página completa y seguir seleccionando en otras páginas de la misma búsqueda. Pulsa **Alert selected**, revisa el número de pedidos y clientes y confirma los canales. Un cliente con varios pedidos en la selección recibe una alerta por canal. Si algún envío falla, puedes reintentar los pendientes.
+En MySQL, `orders.alert_status_id` referencia a `alert_statuses.id`. Un pedido nuevo empieza en `pending`. Si solo se ha completado el SMS, pasa a `email_pending`. Si ya se completó el correo y falta SMS, pasa a `sms_pending`. Cuando se han notificado todos los medicamentos por los canales disponibles, pasa a `sent`. Para un cliente sin teléfono basta con el correo.
 
-El menú incluye las bandejas **Customers**, **Medications**, **Orders** y **Users**. Cada bandeja tiene un formulario de creación y acciones para ver, editar y eliminar registros según los permisos de la cuenta. En **Orders**, elige el cliente, la fecha y al menos un medicamento por nombre y lote. **View** muestra los datos del pedido. Desde **Edit** puedes agregar o cambiar medicamentos y, con permiso de eliminación, quitar líneas. El pedido debe conservar al menos una línea.
+Desde **Orders**, pulsa **Send alert** junto a un pedido para avisar al comprador. Si el cliente tiene teléfono, **Email** y **SMS** ya están seleccionados. Para enviar por correo, escribe el texto en **Email message (required)**. El botón de envío se habilita cuando hay un mensaje. Cada correo lo incluye junto al aviso del medicamento y el lote. Con `TWILIO_TRIAL_MODE=true`, el SMS usa la plantilla de atención al cliente `sms_customer_support`. Si el cliente no tiene teléfono, se envía solo el correo.
+
+Para alertar a varios compradores, marca los pedidos y pulsa **Alert selected**. La selección se conserva al cambiar de página o de filtro. Elige los lotes en **Lot numbers**. El resumen muestra cuántos pedidos coinciden, cuántos compradores están incluidos y cuántos mensajes corresponden a cada canal. Varias compras del mismo lote por la misma persona se agrupan en un aviso por canal. **Review recipients** permite consultar el detalle de 10 en 10. Si hay fallos, **Review unconfirmed deliveries** muestra los casos pendientes y puedes reintentar su envío.
+
+El menú incluye las bandejas **Customers**, **Medications**, **Orders** y **Users**. Cada bandeja tiene un formulario de creación y acciones para ver, editar y eliminar registros según los permisos de la cuenta. En **Orders**, busca al cliente por nombre o correo y elige la fecha. En cada línea puedes buscar un medicamento por nombre o número de lote. **View** muestra los datos del pedido. Desde **Edit** puedes agregar o cambiar medicamentos y, con permiso de eliminación, quitar líneas. El pedido debe conservar al menos una línea.
 
 Las tres cuentas de demostración usan la contraseña inicial `password`. Al entrar como `cliente` se abre **My orders**, con las compras de Jose Luis Vargas. Desde allí puedes abrir un pedido o descargar todos sus pedidos en CSV. El `operador` gestiona clientes, medicamentos y pedidos y puede enviar alertas. El `administrador` tiene además acceso a **Users** y a las acciones de eliminación.
 
-Para dar acceso a otro comprador, abre **Users**, crea o edita su cuenta, elige el rol **Customer** y selecciona su ficha en **Linked customer**. Al iniciar sesión, esa cuenta verá los pedidos de la ficha asignada.
+Para dar acceso a otro comprador, abre **Users**, crea o edita su cuenta, busca el rol **Customer** en **Role** y elige su ficha en **Linked customer**. Puedes buscar por nombre o por correo cuando esté disponible. Al iniciar sesión, esa cuenta verá los pedidos de la ficha asignada.
 
 La [plantilla Blade](resources/views/layouts/pharmacovigilance.blade.php) carga los recursos de Vite. Las vistas autenticadas se muestran dentro de [AppLayout.vue](resources/js/layouts/AppLayout.vue), que reúne la barra superior, el menú lateral y el pie de página. El menú lateral muestra las secciones permitidas para la cuenta y se despliega con un botón en móvil.
 
@@ -72,7 +76,7 @@ curl -fsS "${auth[@]}" "$api/customers/$customer_id" | jq '.data'
 
 La búsqueda devuelve «Atorvastatina». Cada pedido muestra la fecha y los datos de contacto del cliente. El detalle incluye todos los medicamentos de ese pedido. Los lotes se tratan como texto para conservar los ceros iniciales.
 
-`GET /api/orders` devuelve la lista de la página en `data`. En la raíz de la respuesta, `pagination` contiene `current_page`, `last_page`, `per_page` y `total`. Los valores predeterminados son `page=1` y `per_page=15`, con un máximo de 100 pedidos por página.
+`GET /api/orders` devuelve la lista de la página en `data`. En la raíz de la respuesta, `pagination` contiene `current_page`, `last_page`, `per_page` y `total`. Los valores predeterminados son `page=1` y `per_page=15`, con un máximo de 100 pedidos por página. Para buscar varios lotes, usa `lots[]=951357&lots[]=008246` en el listado, la exportación CSV o la búsqueda de medicamentos. El filtro individual `lot=951357` sigue disponible.
 
 Las bandejas de clientes, medicamentos y usuarios también muestran 15 registros por página. Sus endpoints aceptan `page` y `per_page` (hasta 100) y devuelven los mismos metadatos. Por ejemplo, `GET /api/customers?page=2` devuelve la segunda página. Las consultas sin esos parámetros devuelven el listado completo para los selectores de los formularios.
 
@@ -90,12 +94,12 @@ curl -fsS -H "Authorization: Bearer $token" -H 'Accept: text/csv' \
 ```bash
 ids=$(jq -c '[.data[].id]' <<< "$orders")
 payload=$(jq -n --arg lot "$lot" --arg fromDate "$start" --arg toDate "$end" --argjson ids "$ids" \
-  '{lot:$lot, start_date:$fromDate, end_date:$toDate, order_ids:$ids, channels:["email"]}')
+  '{lot:$lot, start_date:$fromDate, end_date:$toDate, order_ids:$ids, channels:["email"], body:"Please contact the pharmacy about your purchase."}')
 curl -sS "${auth[@]}" --json "$payload" "$api/alerts/send" | jq
 curl -fsS "${auth[@]}" "$api/alerts" | jq '.data'
 ```
 
-Con los datos nuevos y SMTP configurado, espera dos entradas `sent` en `data.deliveries` y dos mensajes en Mailtrap, uno por cliente. Cada correo incluye el cliente, el lote, los medicamentos afectados y la indicación de contactar a la farmacia. Puedes añadir `subject` y `body` al JSON. El texto de `body` se agrega a ese contenido obligatorio.
+Con los datos nuevos y SMTP configurado, espera dos entradas `sent` en `data.deliveries` y dos mensajes en Mailtrap, uno por cliente. Cada correo incluye el cliente, el lote, los medicamentos afectados, el mensaje de `body` y la indicación de contactar a la farmacia. Puedes añadir `subject` al JSON para cambiar el asunto.
 
 Repite el mismo envío para obtener `already_sent` y comprobar que no aparecen correos nuevos. El historial registra el usuario, el cliente, el pedido, el medicamento, el canal y la fecha. Si un canal funciona y otro falla, la API responde con `207` y el estado de cada intento. Si el proveedor devuelve un resultado incierto, comprueba su historial antes de reintentar.
 

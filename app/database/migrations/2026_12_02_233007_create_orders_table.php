@@ -1,5 +1,6 @@
 <?php
 
+use App\Models\AlertStatus;
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\Schema;
@@ -16,6 +17,7 @@ return new class extends Migration
                 ->on('customers')
                 ->onDelete('restrict');
 
+            $table->foreignId('alert_status_id')->default(AlertStatus::PENDING)->constrained('alert_statuses')->restrictOnDelete();
             $table->dateTime('purchase_date')->index();
 
             $table->timestamps();

@@ -24,6 +24,7 @@ class OrderService
 
         try {
             $order = $this->orders->create($data);
+            $order->refresh();
             DB::commit();
 
             return $order;
@@ -59,7 +60,11 @@ class OrderService
 
     private function purchaseDateRange(array $filters): ?PurchaseDateRange
     {
-        return isset($filters['lot']) ? PurchaseDateRange::fromFilters($filters) : null;
+        if (isset($filters['lot']) || isset($filters['lots'])) {
+            return PurchaseDateRange::fromFilters($filters);
+        }
+
+        return null;
     }
 
     public function findOrFail(int $id, User $viewer): Order
@@ -81,6 +86,8 @@ class OrderService
             $this->updateItems($order, $data['items'] ?? [], $data['removed_item_ids'] ?? [], $user);
             unset($data['items'], $data['removed_item_ids']);
             $order = $this->orders->updateLockedOrder($order, $data);
+            $this->orders->refreshAlertStatuses([$order->id]);
+            $order->refresh();
             DB::commit();
 
             return $order;

@@ -4,12 +4,13 @@ namespace Tests\Feature\Alerts;
 
 use App\Mail\MessageMail;
 use App\Models\Medication;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Mail;
 use PHPUnit\Framework\Attributes\DataProvider;
 
 class AlertEmailTest extends AlertTestCase
 {
-    public function test_custom_email_subject_keeps_the_default_body(): void
+    public function test_a_custom_email_subject_keeps_the_lot_guidance_and_pharmacy_message(): void
     {
         $subject = 'Notice <2026> & details';
         $lot = 'LOT<&42>';
@@ -21,6 +22,7 @@ class AlertEmailTest extends AlertTestCase
             'lot' => $lot,
             'order_ids' => [$orderId],
             'subject' => $subject,
+            'body' => self::EMAIL_MESSAGE,
         ]);
 
         $response->assertOk();
@@ -39,7 +41,31 @@ class AlertEmailTest extends AlertTestCase
         $this->assertStringContainsString(e($subject), $html);
         $this->assertMatchesRegularExpression('/<li\b[^>]*>Product &lt;A&gt; &amp; B<\/li>/', $html);
         $this->assertMatchesRegularExpression('/class="email-guidance-content"[^>]*style="[^"]*border-left:/', $html);
-        $this->assertStringNotContainsString('Message from your pharmacy', $html);
+        $this->assertStringContainsString(self::EMAIL_MESSAGE, $html);
+    }
+
+    #[DataProvider('emptyEmailMessages')]
+    public function test_missing_email_text_prevents_delivery_on_all_requested_channels(array $fields): void
+    {
+        Http::fake();
+        $orderId = $this->createOrder();
+
+        $this->postJson('/api/alerts/send', ['lot' => self::LOT, 'order_ids' => [$orderId]] + $fields)
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors('body');
+
+        $this->assertCount(0, $this->sentEmails());
+        Http::assertNothingSent();
+        $this->assertDatabaseCount('alerts', 0);
+    }
+
+    public static function emptyEmailMessages(): array
+    {
+        return [
+            'default email channel without body' => [[]],
+            'email with empty body' => [['channels' => ['email'], 'body' => '']],
+            'both channels with only whitespace' => [['channels' => ['sms', 'email'], 'body' => " \t\n "]],
+        ];
     }
 
     public function test_custom_multiline_body_is_plain_text_and_keeps_the_default_subject(): void
@@ -107,6 +133,7 @@ class AlertEmailTest extends AlertTestCase
             'lot' => self::LOT,
             'order_ids' => [$orderId],
             'subject' => $subject,
+            'body' => self::EMAIL_MESSAGE,
         ]);
 
         $response->assertUnprocessable()

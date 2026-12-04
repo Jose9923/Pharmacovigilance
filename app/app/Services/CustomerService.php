@@ -4,12 +4,15 @@ namespace App\Services;
 
 use App\Models\Customer;
 use App\Repositories\CustomerRepository;
+use App\Repositories\OrderRepository;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Pagination\LengthAwarePaginator;
+use Illuminate\Support\Facades\DB;
+use Throwable;
 
 class CustomerService
 {
-    public function __construct(private CustomerRepository $customers) {}
+    public function __construct(private CustomerRepository $customers, private OrderRepository $orders) {}
 
     public function options(): Collection
     {
@@ -38,7 +41,27 @@ class CustomerService
 
     public function update(int $id, array $data): Customer
     {
-        return $this->customers->update($id, $data);
+        DB::beginTransaction();
+
+        try {
+            $orderIds = [];
+            if (array_key_exists('phone', $data)) {
+                $orderIds = $this->customers->lockOrderIds($id);
+            }
+            $customer = $this->customers->findOrFail($id);
+            $previousPhone = $customer->phone;
+            $this->customers->update($customer, $data);
+            if ($customer->phone !== $previousPhone) {
+                $this->orders->refreshAlertStatuses($orderIds);
+            }
+            DB::commit();
+
+            return $customer;
+        } catch (Throwable $exception) {
+            DB::rollBack();
+
+            throw $exception;
+        }
     }
 
     public function delete(int $id): void

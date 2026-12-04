@@ -58,11 +58,11 @@ class MedicationRepository
         return $medication;
     }
 
-    public function searchByLot(string $lot, string $start, string $endExclusive): Collection
+    public function searchByLots(array $lots, string $start, string $endExclusive): Collection
     {
         return Medication::query()
             ->select(['id', 'name', 'lot_number'])
-            ->where('lot_number', $lot)
+            ->whereIn('lot_number', $lots)
             ->whereRelation('orders', [
                 ['purchase_date', '>=', $start],
                 ['purchase_date', '<', $endExclusive],

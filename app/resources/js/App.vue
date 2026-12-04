@@ -3,7 +3,7 @@ import { computed, onBeforeUnmount, onMounted, ref, watchEffect } from 'vue';
 import { logout, session } from './api.js';
 import AppLayout from './layouts/AppLayout.vue';
 import LoginForm from './components/LoginForm.vue';
-import OrderManagement from './components/OrderManagement.vue';
+import MyOrders from './components/MyOrders.vue';
 import OrderWorkspace from './components/OrderWorkspace.vue';
 import RecordManager from './components/RecordManager.vue';
 
@@ -12,10 +12,9 @@ defineProps({ smsTrialMode: Boolean });
 const base = '/pharmacovigilance/';
 const customerOrders = { id: 'my-orders', label: 'My orders', icon: 'orders', permissions: ['orders.own.read'] };
 const staffSections = [
-    { id: 'orders', label: 'Lot search', icon: 'search', permissions: ['operations.read'] },
+    { id: 'orders', label: 'Orders', icon: 'orders', permissions: ['operations.read'] },
     { id: 'customers', label: 'Customers', icon: 'customers', permissions: ['operations.read', 'operations.write'] },
     { id: 'medications', label: 'Medications', icon: 'medications', permissions: ['operations.read', 'operations.write'] },
-    { id: 'manage-orders', label: 'Orders', icon: 'orders', permissions: ['operations.read'] },
     { id: 'users', label: 'Users', icon: 'users', permissions: ['users.manage'] },
 ];
 
@@ -76,8 +75,7 @@ watchEffect(() => {
         @navigate="navigate" @sign-out="signOut">
         <p v-if="!active" role="alert" class="notice notice--error">You don’t have permission to access this section.</p>
         <OrderWorkspace v-else-if="page === 'orders'" :session="session" :icon="active.icon" :sms-trial-mode="smsTrialMode" />
-        <OrderManagement v-else-if="page === 'manage-orders' || page === 'my-orders'" :key="page"
-            :session="session" :icon="active.icon" :own-only="page === 'my-orders'" />
+        <MyOrders v-else-if="page === 'my-orders'" :session="session" :icon="active.icon" />
         <RecordManager v-else :key="page" :resource="page" :icon="active.icon" :session="session" @session-changed="signOut" />
     </AppLayout>
 </template>

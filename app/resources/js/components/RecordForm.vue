@@ -3,6 +3,7 @@ import { computed, onBeforeUnmount, reactive, ref, watch } from 'vue';
 import { api } from '../api.js';
 import BaseDialog from './BaseDialog.vue';
 import BaseButton from './BaseButton.vue';
+import SearchableSelect from './SearchableSelect.vue';
 
 const props = defineProps({
     resource: { type: String, required: true },
@@ -25,10 +26,34 @@ const draft = reactive({
 });
 const title = computed(() => (props.record ? 'Edit ' : 'Create ') + props.label);
 const needsCustomer = computed(() => props.resource === 'users' && draft.role === 'cliente');
+const roleOptions = computed(() => {
+    const roles = [
+        { value: 'cliente', label: 'Customer' },
+        { value: 'operador', label: 'Operator' },
+    ];
+    if (props.session.user.role === 'administrador') {
+        roles.push({ value: 'administrador', label: 'Administrator' });
+    }
+    const currentRole = props.record?.role;
+    if (currentRole && !['cliente', 'operador', 'administrador'].includes(currentRole)) {
+        roles.push({ value: currentRole, label: currentRole });
+    }
+    return roles;
+});
 const customers = ref(null);
 const loadingCustomers = ref(false);
 const customerError = ref('');
+const customerOptions = computed(() => (customers.value ?? []).map(customer => ({
+    value: customer.id,
+    label: customer.email ? customer.name + ' · ' + customer.email : customer.name,
+})));
 const hasCustomer = computed(() => customers.value?.some(customer => String(customer.id) === String(draft.customer_id)));
+const canSave = computed(() => {
+    if (busy.value) return false;
+    if (props.resource !== 'users') return true;
+    const hasRole = roleOptions.value.some(role => role.value === draft.role);
+    return hasRole && (!needsCustomer.value || hasCustomer.value);
+});
 const controller = new AbortController();
 
 async function loadCustomers() {
@@ -65,7 +90,7 @@ function formData() {
 }
 
 async function save() {
-    if (busy.value || (needsCustomer.value && !hasCustomer.value)) return;
+    if (!canSave.value) return;
     const fields = formData();
     if (props.record) {
         for (const key of Object.keys(fields)) {
@@ -118,25 +143,11 @@ async function save() {
                         Username
                         <input v-model="draft.username" type="text" name="username" autocomplete="off" maxlength="255" required>
                     </label>
-                    <label class="field">
-                        Role
-                        <select v-model="draft.role" name="role" required>
-                            <option value="cliente">Customer</option>
-                            <option value="operador">Operator</option>
-                            <option v-if="session.user.role === 'administrador'" value="administrador">Administrator</option>
-                            <option v-if="record?.role && !['cliente', 'operador', 'administrador'].includes(record.role)" :value="record.role">{{ record.role }}</option>
-                        </select>
-                    </label>
+                    <SearchableSelect id="record-role" v-model="draft.role" :options="roleOptions" label="Role"
+                        placeholder="Select a role" search-label="Search roles" :disabled="busy" />
                     <template v-if="needsCustomer">
-                        <label class="field">
-                            Linked customer
-                            <select v-model="draft.customer_id" name="customer_id" :disabled="!customers?.length" required>
-                                <option disabled value="">Select a customer</option>
-                                <option v-for="customer in customers" :key="customer.id" :value="customer.id">
-                                    {{ customer.name }}{{ customer.email ? ' · ' + customer.email : '' }}
-                                </option>
-                            </select>
-                        </label>
+                        <SearchableSelect id="record-customer" v-model="draft.customer_id" :options="customerOptions" label="Linked customer"
+                            placeholder="Select a customer" search-label="Search customers" :disabled="busy || !customerOptions.length" />
                         <p v-if="loadingCustomers" role="status">Loading customers…</p>
                         <div v-else-if="customerError" class="notice notice--error" role="alert">
                             {{ customerError }}
@@ -155,7 +166,7 @@ async function save() {
         <template #actions>
             <BaseButton action="cancel" :title="(record ? 'Cancel editing ' : 'Cancel creating ') + label" :disabled="busy" @click="emit('close')" />
             <BaseButton form="record-editor" type="submit" action="save" :title="'Save ' + label"
-                :disabled="busy || (needsCustomer && !hasCustomer)" />
+                :disabled="!canSave" />
         </template>
     </BaseDialog>
 </template>

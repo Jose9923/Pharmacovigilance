@@ -4,6 +4,7 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class Order extends Model
 {
@@ -13,6 +14,8 @@ class Order extends Model
         'customer_id',
         'purchase_date',
     ];
+
+    protected $hidden = ['alert_status_id'];
 
     protected function casts(): array
     {
@@ -24,6 +27,11 @@ class Order extends Model
     public function customer()
     {
         return $this->belongsTo(Customer::class);
+    }
+
+    public function alertStatus(): BelongsTo
+    {
+        return $this->belongsTo(AlertStatus::class);
     }
 
     public function items()

@@ -2,6 +2,16 @@
 
 Módulo de Laravel, Blade y Vue 3 para identificar a quienes compraron un lote de medicamentos, consultar sus pedidos y enviarles una alerta. La demostración recorre el lote `951357` desde el inicio de sesión hasta la verificación del correo en Mailtrap.
 
+## Usuarios y contraseñas de prueba
+
+Una vez que levantes el proyecto y cargues los datos de ejemplo, podrás usar estas cuentas en el [inicio de sesión](http://localhost:8083/pharmacovigilance/login).
+
+| Usuario | Contraseña | Qué puedes probar |
+| --- | --- | --- |
+| `administrador` | `password` | Puede hacer todo lo del operador. Además, puede administrar cuentas desde **Users** y eliminar registros. |
+| `operador` | `password` | Crea y edita clientes, medicamentos y pedidos. Para probar las alertas, busca el lote `951357` en **Orders** y selecciona uno o varios pedidos. |
+| `cliente` | `password` | En **My orders** ve únicamente los pedidos de Jose Luis Vargas. Puede consultar el detalle de cada pedido y exportar sus pedidos a CSV. |
+
 ## Levantar el proyecto
 
 En un clon nuevo, abre una terminal Bash o WSL en la carpeta `app/` y ejecuta estos comandos con Docker y el complemento Compose instalados. El comando `migrate:fresh --seed` elimina las tablas de la base de desarrollo, las crea con las migraciones actuales y ejecuta `DatabaseSeeder` para cargar la demostración completa.
@@ -58,8 +68,6 @@ La campana **Send alert** aparece en los pedidos que aún tienen avisos pendient
 Para alertar a varios compradores, marca los pedidos y pulsa **Alert selected**. La selección se conserva al cambiar de página o de filtro. Elige los lotes en **Lot numbers**. El resumen muestra cuántos pedidos coinciden, cuántos compradores están incluidos y cuántos mensajes corresponden a cada canal. Varias compras del mismo lote por la misma persona se agrupan en un aviso por canal. **Review recipients** permite consultar el detalle de 10 en 10. Al confirmar, el correo queda en cola y el SMS se procesa en ese momento. Después de que se procese la cola, repite la búsqueda por lote o estado para actualizar los resultados.
 
 El menú incluye las bandejas **Customers**, **Medications**, **Orders** y **Users**. Cada bandeja tiene un formulario de creación y acciones para ver, editar y eliminar registros según los permisos de la cuenta. En **Orders**, busca al cliente por nombre o correo y elige la fecha. En cada línea puedes buscar un medicamento por nombre o número de lote. **View** muestra los datos del pedido. Desde **Edit** puedes agregar o cambiar medicamentos y, con permiso de eliminación, quitar líneas. El pedido debe conservar al menos una línea.
-
-Las tres cuentas de demostración usan la contraseña inicial `password`. Al entrar como `cliente` se abre **My orders**, con las compras de Jose Luis Vargas. Desde allí puedes abrir un pedido o descargar todos sus pedidos en CSV. El `operador` gestiona clientes, medicamentos y pedidos y puede enviar alertas. El `administrador` tiene además acceso a **Users** y a las acciones de eliminación.
 
 Para dar acceso a otro comprador, abre **Users**, crea o edita su cuenta, busca el rol **Customer** en **Role** y elige su ficha en **Linked customer**. Puedes buscar por nombre o por correo cuando esté disponible. Al iniciar sesión, esa cuenta verá los pedidos de la ficha asignada.
 

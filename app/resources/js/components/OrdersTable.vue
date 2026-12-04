@@ -1,9 +1,11 @@
 <script setup>
+import { computed } from 'vue';
 import BaseButton from './BaseButton.vue';
 import TablePagination from './TablePagination.vue';
 
-defineProps({
+const props = defineProps({
     orders: { type: Array, required: true },
+    appliedLots: { type: Array, default: () => [] },
     pagination: { type: Object, required: true },
     canAlert: { type: Boolean, required: true },
     canWrite: Boolean,
@@ -12,6 +14,18 @@ defineProps({
     selectedIds: { type: Set, required: true },
 });
 defineEmits(['open', 'page', 'select-orders']);
+
+const matchingLots = computed(() => new Set(props.appliedLots));
+const rows = computed(() => props.orders.map(order => {
+    const lots = order.lot_numbers ?? [];
+    const matches = lots.filter(lot => matchingLots.value.has(lot));
+    const others = lots.filter(lot => !matchingLots.value.has(lot));
+    return {
+        order,
+        visibleLots: [...matches, ...others].slice(0, 2),
+        extraLots: Math.max(0, lots.length - 2),
+    };
+}));
 
 const dateFormat = new Intl.DateTimeFormat('en-US', {
     day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC',
@@ -43,13 +57,14 @@ function channelSummary(order) {
                     <th v-if="canAlert" scope="col" class="selection-column">Select</th>
                     <th scope="col" class="order-number-column">Order #</th>
                     <th scope="col">Customer</th>
+                    <th scope="col">Lot numbers</th>
                     <th scope="col" class="column-date">Purchase date (UTC)</th>
                     <th scope="col">Alert status</th>
                     <th scope="col" class="column-actions">Actions</th>
                 </tr>
             </thead>
             <tbody>
-                <tr v-for="order in orders" :key="order.id">
+                <tr v-for="{ order, visibleLots, extraLots } in rows" :key="order.id">
                     <td v-if="canAlert" data-label="Select">
                         <label class="row-selection">
                             <input type="checkbox" :checked="selectedIds.has(order.id)"
@@ -63,6 +78,19 @@ function channelSummary(order) {
                             <span class="buyer-name">{{ order.customer.name }}</span>
                             <span class="buyer-email">{{ order.customer.email }}</span>
                         </div>
+                    </td>
+                    <td data-label="Lot numbers">
+                        <ul v-if="visibleLots.length" class="order-lots">
+                            <li v-for="lot in visibleLots" :key="lot">
+                                <mark v-if="matchingLots.has(lot)">{{ lot }}</mark>
+                                <span v-else>{{ lot }}</span>
+                            </li>
+                            <li v-if="extraLots" class="more-lots" title="View order to see all lots">
+                                <span aria-hidden="true">+{{ extraLots }}</span>
+                                <span class="sr-only">{{ extraLots }} more. View order to see all lots.</span>
+                            </li>
+                        </ul>
+                        <span v-else>No lots</span>
                     </td>
                     <td data-label="Purchase date (UTC)" class="column-date">
                         <time :datetime="order.purchase_date">
@@ -102,6 +130,10 @@ function channelSummary(order) {
 .row-selection input { width: 18px; height: 18px; margin: 0; accent-color: var(--teal); }
 .selection-column { width: 1%; }
 .order-number-column { width: 1%; white-space: nowrap; }
+.order-lots { display: flex; align-items: center; justify-content: center; gap: .2rem .5rem; flex-wrap: wrap; margin: 0; padding: 0; list-style: none; }
+.order-lots li { min-width: 0; max-width: 100%; }
+.order-lots mark { padding: 0 .2rem; border-radius: 2px; color: #185c51; background: #e4f0ed; font-weight: 700; }
+.more-lots { color: var(--muted); font-size: .83rem; }
 .buyer-name, .buyer-email { display: block; overflow-wrap: anywhere; }
 .buyer-name { font-weight: 600; }
 .buyer-email, .channel-summary { display: block; color: var(--muted); font-size: .83rem; }

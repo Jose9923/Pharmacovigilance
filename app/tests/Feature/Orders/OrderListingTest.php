@@ -118,12 +118,14 @@ class OrderListingTest extends TestCase
         $older = $this->order('2024-04-01', $secondMedication);
         $newer = $this->order('2024-04-02', $firstMedication);
         $newer->medications()->attach($secondMedication->id);
+        $newer->medications()->attach($firstMedication->id);
 
         $this->getJson('/api/orders')
             ->assertOk()
             ->assertJsonPath('pagination.total', 2)
             ->assertJsonPath('data.0.id', $newer->id)
-            ->assertJsonCount(2, 'data.0.medications')
+            ->assertJsonPath('data.0.lot_numbers', ['0007', '7'])
+            ->assertJsonCount(3, 'data.0.medications')
             ->assertJsonPath('data.0.medications.0.name', $firstMedication->name)
             ->assertJsonPath('data.0.medications.0.lot_number', '0007')
             ->assertJsonPath('data.0.medications.1.lot_number', '7')
@@ -136,6 +138,8 @@ class OrderListingTest extends TestCase
         $this->getJson('/api/orders')
             ->assertOk()
             ->assertJsonPath('pagination.total', 2)
+            ->assertJsonPath('data.0.lot_numbers', ['0007', '7'])
+            ->assertJsonPath('data.1.lot_numbers', ['7'])
             ->assertJsonMissingPath('data.0.medications')
             ->assertJsonMissingPath('data.1.medications');
     }
@@ -194,6 +198,7 @@ class OrderListingTest extends TestCase
 
         $both = $this->order('2024-04-03 23:59:59', $first);
         $both->medications()->attach($second);
+        $both->medications()->attach($unselected);
         $secondOnly = $this->order('2024-04-02', $second);
         $firstOnly = $this->order('2024-04-01', $first);
         $this->order('2024-04-01', $unselected);
@@ -204,6 +209,7 @@ class OrderListingTest extends TestCase
         $query = '?lots[]=0007&lots[]=LOT-B' . $dates;
         $orders = $this->getJson('/api/orders' . $query)
             ->assertOk()
+            ->assertJsonPath('data.0.lot_numbers', ['0007', 'LOT-B', '7'])
             ->assertJsonPath('pagination.total', 3);
         $this->assertSame([$both->id, $secondOnly->id, $firstOnly->id], array_column($orders->json('data'), 'id'));
 
@@ -356,6 +362,7 @@ class OrderListingTest extends TestCase
             ->assertJsonPath('pagination.last_page', 2)
             ->assertJsonCount(1, 'data')
             ->assertJsonPath('data.0.id', $second->id)
+            ->assertJsonMissingPath('data.0.lot_numbers')
             ->assertJsonMissingPath('data.0.medications')
             ->assertJsonPath('data.0.medications_count', 1);
 

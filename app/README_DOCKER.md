@@ -147,6 +147,8 @@ El permiso `orders.own.read` es exclusivo del rol `cliente`. Habilita el listado
 
 ### Enviar alertas por correo y SMS
 
+Con la demo recién cargada, entra como `operador`. En **Orders**, busca el lote `951357` con las fechas vacías y comprueba que aparece resaltado en **Lot numbers** en los pedidos **#1** y **#4**. Con **View order** puedes revisar los medicamentos antes de enviar la alerta. La [guía de la bandeja](README.md#demostración-del-lote-951357) explica cómo consultar también los pendientes de todos los lotes.
+
 Con el permiso `alerts.send`, llama a `POST /api/alerts/send` con el lote y los identificadores que devolvió la búsqueda. Si elegiste un intervalo, incluye los mismos `start_date` y `end_date`. Al omitir `channels` se utiliza el correo. El siguiente ejemplo ilustra el formato:
 
 ```json

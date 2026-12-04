@@ -162,14 +162,11 @@ function applyFilters(filters) {
 function search() {
     if (!canRead.value) return;
     if (!draft.lots.length) {
-        const applied = appliedFilters.value;
-        const noDates = !draft.start_date && !draft.end_date;
-        const sameDates = draft.start_date === applied?.start_date && draft.end_date === applied?.end_date;
-        if (!noDates && !sameDates) {
+        if (!draft.alert_status || draft.start_date || draft.end_date) {
             error.value = 'Select at least one lot.';
             return;
         }
-        applyFilters(draft.alert_status ? { alert_status: draft.alert_status } : null);
+        applyFilters({ alert_status: draft.alert_status });
         return;
     }
     const end = draft.end_date || isoDate(new Date());
@@ -317,7 +314,7 @@ onBeforeUnmount(() => {
                     <SearchableSelect v-model="draft.alert_status" :options="statusOptions" label="Alert status" search-label="Search statuses" />
                     <div class="filter-actions">
                         <BaseButton action="search" title="Search" show-label type="submit" />
-                        <BaseButton action="close" title="Clear filters" :disabled="!appliedFilters && !filtersChanged"
+                        <BaseButton action="close" title="Clear filters" :disabled="!appliedFilters && !filtersChanged && !error"
                             @click="applyFilters(null)" />
                     </div>
                 </form>
@@ -354,7 +351,7 @@ onBeforeUnmount(() => {
                 </div>
                 <OrdersTable v-else-if="pagination" :orders="orders" :pagination="pagination" :can-alert="canSendAlerts"
                     :can-write="canWrite" :can-delete="canDelete" :filtered="Boolean(appliedFilters)"
-                    :selected-ids="selectedIds"
+                    :selected-ids="selectedIds" :applied-lots="appliedFilters?.lots"
                     @select-orders="selectOrders" @page="changePage" @open="openDialog" />
             </section>
         </template>

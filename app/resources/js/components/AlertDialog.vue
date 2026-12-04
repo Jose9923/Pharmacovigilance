@@ -169,7 +169,7 @@ const resultSummary = computed(() => {
         if (count.failed) outcomes.push(count.failed + ' unconfirmed');
         if (outcomes.length) messages.push(channel.label + ': ' + outcomes.join(', ') + '.');
     }
-    if (deliveryCounts.value.email.queued) messages.push('Use Search in Orders to refresh the delivery status.');
+    if (deliveryCounts.value.email.queued) messages.push('Search Orders by lot or alert status to check delivery.');
     return messages.join(' ');
 });
 const trialSmsOnly = computed(() => props.smsTrialMode && selectedChannels.value.length === 1 && selectedChannels.value[0] === 'sms');

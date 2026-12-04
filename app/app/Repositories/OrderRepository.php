@@ -57,21 +57,32 @@ class OrderRepository
     public function paginate(array $filters, ?PurchaseDateRange $range, User $viewer): LengthAwarePaginator
     {
         $orders = $this->listing($filters, $range, $viewer, includeStatus: true);
-        if ($viewer->role === 'cliente') {
-            $orders->selectRaw('(
-                SELECT COUNT(*)
-                FROM order_items
-                WHERE order_items.order_id = orders.id
-            ) AS medications_count');
-        } elseif (in_array('alerts.send', $viewer->permissions(), true)) {
+        $isCustomer = $viewer->role === 'cliente';
+        if ($isCustomer) {
+            $orders->withCount('items as medications_count');
+        } else {
             $orders->with('medications:id,name,lot_number');
         }
 
-        return QueryPagination::paginate(
+        $page = QueryPagination::paginate(
             $orders,
             (int) ($filters['page'] ?? 1),
             (int) ($filters['per_page'] ?? 15),
         );
+        if ($isCustomer) {
+            return $page;
+        }
+
+        $canSendAlerts = in_array('alerts.send', $viewer->permissions(), true);
+        foreach ($page as $order) {
+            $lots = $order->medications->pluck('lot_number')->all();
+            $order->lot_numbers = array_values(array_unique($lots, SORT_STRING));
+            if (! $canSendAlerts) {
+                $order->unsetRelation('medications');
+            }
+        }
+
+        return $page;
     }
 
     /**

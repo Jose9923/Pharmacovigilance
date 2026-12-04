@@ -4,13 +4,26 @@ namespace App\Http\Requests;
 
 use Illuminate\Foundation\Http\FormRequest;
 
+/**
+ * Valida la lista de permisos que sustituirá a la asignación de un rol.
+ */
 class UpdateRolePermissionsRequest extends FormRequest
 {
+    /**
+     * Permite que Laravel valide la asignación de permisos.
+     *
+     * @return bool
+     */
     public function authorize(): bool
     {
         return true;
     }
 
+    /**
+     * Conserva la distinción entre objetos y listas en la asignación de permisos recibida como JSON.
+     *
+     * @return array<string, mixed>
+     */
     public function validationData(): array
     {
         if (! $this->isJson()) {
@@ -23,6 +36,11 @@ class UpdateRolePermissionsRequest extends FormRequest
         return is_object($body) ? get_object_vars($body) : [];
     }
 
+    /**
+     * Exige una lista de nombres distintos y admite una lista vacía para retirar todos los permisos.
+     *
+     * @return array<string, list<string>>
+     */
     public function rules(): array
     {
         return [
@@ -31,6 +49,11 @@ class UpdateRolePermissionsRequest extends FormRequest
         ];
     }
 
+    /**
+     * Define los mensajes de validación para la asignación de permisos.
+     *
+     * @return array<string, string>
+     */
     public function messages(): array
     {
         return [

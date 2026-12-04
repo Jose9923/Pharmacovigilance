@@ -4,13 +4,26 @@ namespace App\Http\Requests;
 
 use Illuminate\Foundation\Http\FormRequest;
 
+/**
+ * Valida la paginación de los catálogos de clientes, medicamentos y usuarios.
+ */
 class CatalogIndexRequest extends FormRequest
 {
+    /**
+     * Permite que Laravel valide la paginación del catálogo.
+     *
+     * @return bool
+     */
     public function authorize(): bool
     {
         return true;
     }
 
+    /**
+     * Acepta páginas desde uno y entre uno y cien registros por página.
+     *
+     * @return array<string, list<string>>
+     */
     public function rules(): array
     {
         return [
@@ -19,6 +32,11 @@ class CatalogIndexRequest extends FormRequest
         ];
     }
 
+    /**
+     * Define los mensajes de validación para la paginación del catálogo.
+     *
+     * @return array<string, string>
+     */
     public function messages(): array
     {
         return [

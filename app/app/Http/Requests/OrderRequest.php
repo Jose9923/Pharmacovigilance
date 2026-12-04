@@ -4,13 +4,26 @@ namespace App\Http\Requests;
 
 use Illuminate\Foundation\Http\FormRequest;
 
+/**
+ * Valida la edición de un pedido y los cambios en sus líneas de medicamentos.
+ */
 class OrderRequest extends FormRequest
 {
+    /**
+     * Permite que Laravel valide la edición del pedido.
+     *
+     * @return bool
+     */
     public function authorize(): bool
     {
         return true;
     }
 
+    /**
+     * Exige cliente y fecha y comprueba las líneas que se quieren agregar, editar o retirar.
+     *
+     * @return array<string, list<string>>
+     */
     public function rules(): array
     {
         return [
@@ -25,6 +38,11 @@ class OrderRequest extends FormRequest
         ];
     }
 
+    /**
+     * Define los mensajes de validación para la edición del pedido.
+     *
+     * @return array<string, string>
+     */
     public function messages(): array
     {
         return [

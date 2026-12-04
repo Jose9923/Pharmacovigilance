@@ -10,8 +10,18 @@ use App\Services\OrderItemService;
 use Illuminate\Http\JsonResponse;
 use Throwable;
 
+/**
+ * Gestiona las líneas que asocian medicamentos con pedidos.
+ */
 class OrderItemController extends Controller
 {
+    /**
+     * Lista las líneas de medicamentos registradas en los pedidos.
+     *
+     * @param OrderItemService $service Servicio de líneas de pedido.
+     *
+     * @return JsonResponse Líneas de pedido registradas.
+     */
     public function index(OrderItemService $service): JsonResponse
     {
         try {
@@ -21,6 +31,14 @@ class OrderItemController extends Controller
         }
     }
 
+    /**
+     * Añade una línea de medicamento a un pedido existente.
+     *
+     * @param OrderItemRequest $request Pedido y medicamento existentes para esta línea.
+     * @param OrderItemService $service Servicio de líneas de pedido.
+     *
+     * @return JsonResponse Línea creada con estado HTTP 201.
+     */
     public function store(OrderItemRequest $request, OrderItemService $service): JsonResponse
     {
         try {
@@ -32,6 +50,14 @@ class OrderItemController extends Controller
         }
     }
 
+    /**
+     * Consulta una línea individual de un pedido.
+     *
+     * @param ResourceIdRequest $request Identificador validado en la URL.
+     * @param OrderItemService  $service Servicio de líneas de pedido.
+     *
+     * @return JsonResponse Línea de pedido solicitada.
+     */
     public function show(ResourceIdRequest $request, OrderItemService $service): JsonResponse
     {
         try {
@@ -43,16 +69,49 @@ class OrderItemController extends Controller
         }
     }
 
-    public function update(ResourceIdRequest $resource, OrderItemRequest $request, OrderItemService $service): JsonResponse
-    {
+    /**
+     * Actualiza el pedido y el medicamento de una línea mediante PUT.
+     *
+     * @param ResourceIdRequest $resource Identificador validado en la URL.
+     * @param OrderItemRequest  $request  Pedido y medicamento existentes para esta línea.
+     * @param OrderItemService  $service  Servicio de líneas de pedido.
+     *
+     * @return JsonResponse Línea actualizada.
+     */
+    public function update(
+        ResourceIdRequest $resource,
+        OrderItemRequest $request,
+        OrderItemService $service,
+    ): JsonResponse {
         return $this->updateOrderItem((int) $resource->validated('id'), $request->validated(), $service);
     }
 
-    public function patch(ResourceIdRequest $resource, PatchOrderItemRequest $request, OrderItemService $service): JsonResponse
-    {
+    /**
+     * Modifica los campos de la línea incluidos en el PATCH.
+     *
+     * @param ResourceIdRequest     $resource Identificador validado en la URL.
+     * @param PatchOrderItemRequest $request  Cambios validados de la línea.
+     * @param OrderItemService      $service  Servicio de líneas de pedido.
+     *
+     * @return JsonResponse Línea con los cambios aplicados.
+     */
+    public function patch(
+        ResourceIdRequest $resource,
+        PatchOrderItemRequest $request,
+        OrderItemService $service,
+    ): JsonResponse {
         return $this->updateOrderItem((int) $resource->validated('id'), $request->validated(), $service);
     }
 
+    /**
+     * Guarda los cambios validados de la línea para PUT o PATCH.
+     *
+     * @param int                  $id      Identificador de la línea de pedido.
+     * @param array<string, mixed> $data    Campos validados de la línea de pedido.
+     * @param OrderItemService     $service Servicio de líneas de pedido.
+     *
+     * @return JsonResponse Línea actualizada o error de la operación.
+     */
     private function updateOrderItem(int $id, array $data, OrderItemService $service): JsonResponse
     {
         try {
@@ -64,6 +123,14 @@ class OrderItemController extends Controller
         }
     }
 
+    /**
+     * Solicita la eliminación de una línea del pedido.
+     *
+     * @param ResourceIdRequest $request Identificador validado en la URL.
+     * @param OrderItemService  $service Servicio de líneas de pedido.
+     *
+     * @return JsonResponse Confirmación de la eliminación.
+     */
     public function destroy(ResourceIdRequest $request, OrderItemService $service): JsonResponse
     {
         try {

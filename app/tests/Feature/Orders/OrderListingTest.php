@@ -12,6 +12,9 @@ use Illuminate\Testing\TestResponse;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\TestCase;
 
+/**
+ * Comprueba los filtros, la paginación, el CSV y el alcance de las consultas de pedidos.
+ */
 class OrderListingTest extends TestCase
 {
     use RefreshDatabase;
@@ -24,19 +27,25 @@ class OrderListingTest extends TestCase
 
     private Customer $customer;
 
+    /**
+     * Prepara la base en memoria y las claves necesarias para probar las consultas autenticadas.
+     */
     protected function beforeRefreshingDatabase(): void
     {
         config([
             'database.default' => 'sqlite',
             'database.connections.sqlite.database' => ':memory:',
             'database.connections.sqlite.url' => null,
-            'app.key' => 'base64:'.base64_encode(random_bytes(32)),
+            'app.key' => 'base64:' . base64_encode(random_bytes(32)),
             'jwt.secret' => bin2hex(random_bytes(32)),
             'jwt.algo' => 'HS256',
             'cache.default' => 'array',
         ]);
     }
 
+    /**
+     * Crea una operadora de lectura y una cliente con caracteres especiales en el nombre.
+     */
     protected function setUp(): void
     {
         parent::setUp();
@@ -53,6 +62,9 @@ class OrderListingTest extends TestCase
         ]);
     }
 
+    /**
+     * Comprueba que el listado conserva el orden, el total y el tamaño predeterminado entre páginas.
+     */
     public function test_default_page_size_order_and_totals_are_stable_across_pages(): void
     {
         $this->actingAs($this->reader, 'api');
@@ -83,7 +95,7 @@ class OrderListingTest extends TestCase
             ->assertJsonPath('pagination.current_page', 3)
             ->assertJsonPath('pagination.total', 17);
 
-        $this->getJson('/api/orders?page='.PHP_INT_MAX)
+        $this->getJson('/api/orders?page=' . PHP_INT_MAX)
             ->assertOk()
             ->assertJsonPath('data', [])
             ->assertJsonPath('pagination.current_page', PHP_INT_MAX);
@@ -95,6 +107,9 @@ class OrderListingTest extends TestCase
             ->assertJsonPath('pagination.last_page', 1);
     }
 
+    /**
+     * Verifica que el personal autorizado puede consultar los lotes comprados antes de filtrar los pedidos.
+     */
     public function test_staff_with_alert_permission_can_choose_purchased_lots_without_a_search(): void
     {
         $this->actingAs($this->reader, 'api');
@@ -125,18 +140,21 @@ class OrderListingTest extends TestCase
             ->assertJsonMissingPath('data.1.medications');
     }
 
+    /**
+     * Comprueba que el filtro por lote devuelve cada pedido una sola vez aunque coincidan varias líneas.
+     */
     public function test_lot_search_lists_each_matching_order_once(): void
     {
         $this->actingAs($this->reader, 'api');
         $expectedIds = $this->createOrdersForLotSearch();
 
-        $list = $this->getJson('/api/orders?'.self::LOT_FILTER)
+        $list = $this->getJson('/api/orders?' . self::LOT_FILTER)
             ->assertOk()
             ->assertJsonPath('pagination.total', 3);
 
         $this->assertSame($expectedIds, array_column($list->json('data'), 'id'));
 
-        $this->getJson('/api/orders?'.self::LOT_FILTER.'&per_page=1&page=2')
+        $this->getJson('/api/orders?' . self::LOT_FILTER . '&per_page=1&page=2')
             ->assertOk()
             ->assertJsonCount(1, 'data')
             ->assertJsonPath('data.0.id', $expectedIds[1])
@@ -144,12 +162,15 @@ class OrderListingTest extends TestCase
             ->assertJsonPath('pagination.total', 3);
     }
 
+    /**
+     * Comprueba que el CSV incluye todas las coincidencias sin limitarse a la página solicitada.
+     */
     public function test_csv_exports_all_matches_even_when_the_list_is_paged(): void
     {
         $this->actingAs($this->reader, 'api');
         $this->createOrdersForLotSearch();
 
-        $download = $this->get('/api/orders/export?'.self::LOT_FILTER.'&per_page=1&page=2');
+        $download = $this->get('/api/orders/export?' . self::LOT_FILTER . '&per_page=1&page=2');
         $rows = $this->csvRows($download);
 
         $this->assertSame([
@@ -160,6 +181,9 @@ class OrderListingTest extends TestCase
         ], $rows);
     }
 
+    /**
+     * Verifica que filtrar por varios lotes y fechas devuelve una sola fila por compra coincidente.
+     */
     public function test_lot_list_searches_return_each_purchase_once_within_the_selected_dates(): void
     {
         $this->actingAs($this->reader, 'api');
@@ -177,29 +201,40 @@ class OrderListingTest extends TestCase
         $this->order('2024-04-04', $second);
 
         $dates = '&start_date=2024-04-01&end_date=2024-04-03';
-        $query = '?lots[]=0007&lots[]=LOT-B'.$dates;
-        $orders = $this->getJson('/api/orders'.$query)
+        $query = '?lots[]=0007&lots[]=LOT-B' . $dates;
+        $orders = $this->getJson('/api/orders' . $query)
             ->assertOk()
             ->assertJsonPath('pagination.total', 3);
         $this->assertSame([$both->id, $secondOnly->id, $firstOnly->id], array_column($orders->json('data'), 'id'));
 
-        $medications = $this->getJson('/api/medications/search'.$query)->assertOk();
+        $medications = $this->getJson('/api/medications/search' . $query)->assertOk();
         $this->assertSame([$first->id, $second->id], array_column($medications->json('data'), 'id'));
-        $rows = $this->csvRows($this->get('/api/orders/export'.$query.'&per_page=1'));
+        $rows = $this->csvRows($this->get('/api/orders/export' . $query . '&per_page=1'));
         $this->assertSame(self::COLUMNS, array_shift($rows));
-        $this->assertSame(['2024-04-03 23:59:59', '2024-04-02 00:00:00', '2024-04-01 00:00:00'], array_column($rows, 0));
+        $this->assertSame(
+            ['2024-04-03 23:59:59', '2024-04-02 00:00:00', '2024-04-01 00:00:00'],
+            array_column($rows, 0)
+        );
 
-        $numericLots = $this->getJson('/api/medications/search?lots[]=0007&lots[]=7'.$dates)->assertOk();
+        $numericLots = $this->getJson('/api/medications/search?lots[]=0007&lots[]=7' . $dates)->assertOk();
         $this->assertSame(['0007', '7'], array_column($numericLots->json('data'), 'lot_number'));
 
         foreach (['/api/orders', '/api/medications/search'] as $endpoint) {
-            $single = $this->getJson($endpoint.'?lot=0007'.$dates)->assertOk();
-            $this->getJson($endpoint.'?lots[]=0007'.$dates)->assertOk()->assertExactJson($single->json());
+            $single = $this->getJson($endpoint . '?lot=0007' . $dates)->assertOk();
+            $this->getJson($endpoint . '?lots[]=0007' . $dates)->assertOk()->assertExactJson($single->json());
         }
-        $singleExport = $this->csvRows($this->get('/api/orders/export?lot=0007'.$dates));
-        $this->assertSame($singleExport, $this->csvRows($this->get('/api/orders/export?lots[]=0007'.$dates)));
+        $singleExport = $this->csvRows($this->get('/api/orders/export?lot=0007' . $dates));
+        $this->assertSame($singleExport, $this->csvRows($this->get('/api/orders/export?lots[]=0007' . $dates)));
     }
 
+    /**
+     * Comprueba que el listado, el CSV y la búsqueda de medicamentos validan los filtros de lotes.
+     *
+     * @param array<string, mixed> $filters Filtros incluidos en la petición.
+     * @param string $field Campo que debe figurar entre los errores de validación.
+     *
+     * @return void
+     */
     #[DataProvider('invalidLotLists')]
     public function test_order_listing_csv_and_medication_search_validate_lot_lists(array $filters, string $field): void
     {
@@ -212,6 +247,11 @@ class OrderListingTest extends TestCase
         }
     }
 
+    /**
+     * Proporciona combinaciones de lotes y fechas que deben producir errores de validación.
+     *
+     * @return array<string, array{array<string, mixed>, string}> Filtros inválidos y campo rechazado.
+     */
     public static function invalidLotLists(): array
     {
         return [
@@ -224,10 +264,16 @@ class OrderListingTest extends TestCase
             'long element' => [['lots' => [str_repeat('x', 256)]], 'lots.0'],
             'duplicate' => [['lots' => ['0007', '0007']], 'lots.1'],
             'dates without a lot' => [['end_date' => '2024-04-01'], 'lot'],
-            'inverted dates' => [['lots' => ['7'], 'start_date' => '2024-04-02', 'end_date' => '2024-04-01'], 'end_date'],
+            'inverted dates' => [
+                ['lots' => ['7'], 'start_date' => '2024-04-02', 'end_date' => '2024-04-01'],
+                'end_date',
+            ],
         ];
     }
 
+    /**
+     * Comprueba que sin coincidencias se obtienen una lista vacía y un CSV con solo el encabezado.
+     */
     public function test_no_matches_return_an_empty_list_and_a_csv_containing_only_the_headers(): void
     {
         $this->actingAs($this->reader, 'api');
@@ -242,6 +288,9 @@ class OrderListingTest extends TestCase
         $this->assertSame([self::COLUMNS], $this->csvRows($download));
     }
 
+    /**
+     * Verifica que el conteo de medicamentos de cada compra incluye las líneas repetidas al paginar.
+     */
     public function test_customer_medication_count_includes_each_order_line_across_pages(): void
     {
         $account = User::create([
@@ -273,6 +322,9 @@ class OrderListingTest extends TestCase
             ->assertJsonPath('data.0.medications_count', 2);
     }
 
+    /**
+     * Comprueba que un cliente solo puede listar, descargar y abrir sus propios pedidos.
+     */
     public function test_customer_lists_exports_and_opens_only_orders_for_the_linked_customer(): void
     {
         $account = User::create([
@@ -291,7 +343,7 @@ class OrderListingTest extends TestCase
         $foreign = $other->orders()->create(['purchase_date' => '2024-04-02']);
         $foreign->items()->create(['medication_id' => $lot->id]);
 
-        $query = '?'.http_build_query([
+        $query = '?' . http_build_query([
             'lot' => 'SHARED',
             'start_date' => '2024-04-01',
             'end_date' => '2024-04-03',
@@ -311,32 +363,35 @@ class OrderListingTest extends TestCase
             ->assertOk()
             ->assertJsonPath('data.0.id', $first->id);
 
-        $list = $this->getJson('/api/orders'.$query)
+        $list = $this->getJson('/api/orders' . $query)
             ->assertOk()
             ->assertJsonPath('pagination.total', 2);
         $this->assertSame([$second->id, $first->id], array_column($list->json('data'), 'id'));
 
-        $rows = $this->csvRows($this->get('/api/orders/export'.$query));
+        $rows = $this->csvRows($this->get('/api/orders/export' . $query));
         $this->assertSame(self::COLUMNS, array_shift($rows));
         $this->assertSame(['2024-04-03 00:00:00', '2024-04-01 00:00:00'], array_column($rows, 0));
         $this->assertSame([$this->customer->email, $this->customer->email], array_column($rows, 2));
 
-        $this->getJson('/api/orders/'.$first->id)
+        $this->getJson('/api/orders/' . $first->id)
             ->assertOk()
             ->assertJsonPath('data.customer.id', $this->customer->id)
             ->assertJsonPath('data.medications.0.id', $lot->id);
 
-        $this->getJson('/api/orders/'.$foreign->id.'?customer_id='.$other->id)
+        $this->getJson('/api/orders/' . $foreign->id . '?customer_id=' . $other->id)
             ->assertNotFound();
     }
 
+    /**
+     * Comprueba que una cuenta cliente sin vínculo obtiene una bandeja y un CSV sin compras.
+     */
     public function test_an_unlinked_customer_receives_no_orders_or_csv_records(): void
     {
         $account = User::create(['username' => 'unlinked', 'password' => 'test-password', 'role' => 'cliente']);
         $this->actingAs($account, 'api');
         $order = $this->order('2024-04-01');
 
-        $this->getJson('/api/orders?customer_id='.$this->customer->id)
+        $this->getJson('/api/orders?customer_id=' . $this->customer->id)
             ->assertOk()
             ->assertJsonPath('data', [])
             ->assertJsonPath('pagination.total', 0);
@@ -344,9 +399,12 @@ class OrderListingTest extends TestCase
         $download = $this->get('/api/orders/export');
         $this->assertSame([self::COLUMNS], $this->csvRows($download));
 
-        $this->getJson('/api/orders/'.$order->id)->assertNotFound();
+        $this->getJson('/api/orders/' . $order->id)->assertNotFound();
     }
 
+    /**
+     * Verifica que el CSV protege los nombres con aspecto de fórmula y los teléfonos con prefijo internacional.
+     */
     public function test_csv_exports_formula_like_names_and_international_phones_as_text(): void
     {
         $this->actingAs($this->reader, 'api');
@@ -361,17 +419,30 @@ class OrderListingTest extends TestCase
         }
     }
 
+    /**
+     * Comprueba que el listado y la exportación rechazan los mismos parámetros inválidos.
+     *
+     * @param string $query Cadena de consulta con parámetros inválidos.
+     * @param string $field Campo que debe figurar entre los errores de validación.
+     *
+     * @return void
+     */
     #[DataProvider('invalidFilters')]
     public function test_both_endpoints_reject_invalid_query_parameters(string $query, string $field): void
     {
         $this->actingAs($this->reader, 'api');
         foreach (['/api/orders', '/api/orders/export'] as $endpoint) {
-            $this->getJson($endpoint.'?'.$query)
+            $this->getJson($endpoint . '?' . $query)
                 ->assertUnprocessable()
                 ->assertJsonValidationErrors($field);
         }
     }
 
+    /**
+     * Proporciona filtros de página, estado, lote y fecha junto al campo que debe rechazarse.
+     *
+     * @return array<string, array{string, string}> Consulta y campo rechazado.
+     */
     public static function invalidFilters(): array
     {
         return [
@@ -386,12 +457,15 @@ class OrderListingTest extends TestCase
         ];
     }
 
+    /**
+     * Verifica que el parámetro de formato se valida al descargar los pedidos.
+     */
     public function test_export_format_is_validated_only_for_downloads(): void
     {
         $this->actingAs($this->reader, 'api');
 
         foreach (['html', 'pdf'] as $format) {
-            $this->getJson('/api/orders/export?format='.$format)
+            $this->getJson('/api/orders/export?format=' . $format)
                 ->assertUnprocessable()
                 ->assertJsonValidationErrors('format');
         }
@@ -404,6 +478,9 @@ class OrderListingTest extends TestCase
         $this->assertSame([self::COLUMNS], $this->csvRows($download));
     }
 
+    /**
+     * Comprueba que consultar y descargar pedidos requiere autenticación y permiso de lectura.
+     */
     public function test_listing_and_downloads_require_authentication_and_read_permission(): void
     {
         $paths = ['/api/orders', '/api/orders/export', '/api/orders/export?format=csv'];
@@ -419,6 +496,14 @@ class OrderListingTest extends TestCase
         }
     }
 
+    /**
+     * Crea una compra en la fecha indicada y añade una línea si se proporciona un medicamento.
+     *
+     * @param string $purchaseDate Fecha de compra del pedido.
+     * @param Medication|null $medication Medicamento utilizado en la compra de prueba.
+     *
+     * @return Order Pedido del cliente de prueba.
+     */
     private function order(string $purchaseDate, ?Medication $medication = null): Order
     {
         $order = $this->customer->orders()->create(['purchase_date' => $purchaseDate]);
@@ -429,6 +514,11 @@ class OrderListingTest extends TestCase
         return $order;
     }
 
+    /**
+     * Crea compras dentro y fuera del intervalo de prueba y de los lotes buscados.
+     *
+     * @return list<int> Identificadores que deben coincidir, en el orden esperado.
+     */
     private function createOrdersForLotSearch(): array
     {
         $aspirin = Medication::create(['name' => 'Aspirin', 'lot_number' => 'LOT-A']);
@@ -451,6 +541,13 @@ class OrderListingTest extends TestCase
         return [$third->id, $second->id, $first->id];
     }
 
+    /**
+     * Valida el encabezado de la descarga y la marca de UTF-8, y lee las filas del CSV.
+     *
+     * @param TestResponse $response Respuesta de la API que se examina.
+     *
+     * @return list<list<string|null>> Filas del archivo, incluido el encabezado.
+     */
     private function csvRows(TestResponse $response): array
     {
         $response->assertOk()

@@ -4,13 +4,26 @@ namespace App\Http\Requests;
 
 use Illuminate\Foundation\Http\FormRequest;
 
+/**
+ * Valida el nombre y el lote de un medicamento al registrarlo o actualizarlo.
+ */
 class MedicationRequest extends FormRequest
 {
+    /**
+     * Permite que Laravel valide el registro del medicamento.
+     *
+     * @return bool
+     */
     public function authorize(): bool
     {
         return true;
     }
 
+    /**
+     * Exige que el nombre y el lote contengan texto de hasta 255 caracteres.
+     *
+     * @return array<string, list<string>>
+     */
     public function rules(): array
     {
         return [
@@ -19,6 +32,11 @@ class MedicationRequest extends FormRequest
         ];
     }
 
+    /**
+     * Define los mensajes de validación para el registro del medicamento.
+     *
+     * @return array<string, string>
+     */
     public function messages(): array
     {
         return [

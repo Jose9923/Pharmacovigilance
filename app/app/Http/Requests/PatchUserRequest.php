@@ -6,13 +6,26 @@ use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\Rules\Password;
 
+/**
+ * Valida los cambios parciales de una cuenta de usuario.
+ */
 class PatchUserRequest extends FormRequest
 {
+    /**
+     * Permite que Laravel valide los cambios en la cuenta.
+     *
+     * @return bool
+     */
     public function authorize(): bool
     {
         return true;
     }
 
+    /**
+     * Comprueba los campos presentes y excluye la propia cuenta al verificar el nombre de usuario.
+     *
+     * @return array<string, list<string|object>>
+     */
     public function rules(): array
     {
         $userId = filter_var($this->route('id'), FILTER_VALIDATE_INT, [
@@ -39,12 +52,17 @@ class PatchUserRequest extends FormRequest
                 Password::defaults(),
                 Rule::when(
                     config('hashing.driver') === 'bcrypt',
-                    'regex:/\A[^\x00]{1,'.min(72, config('hashing.bcrypt.limit') ?: 72).'}\z/',
+                    'regex:/\A[^\x00]{1,' . min(72, config('hashing.bcrypt.limit') ?: 72) . '}\z/',
                 ),
             ],
         ];
     }
 
+    /**
+     * Define los mensajes de validación para los cambios en la cuenta.
+     *
+     * @return array<string, string>
+     */
     public function messages(): array
     {
         return [

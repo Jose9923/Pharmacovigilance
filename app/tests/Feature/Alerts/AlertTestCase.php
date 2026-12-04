@@ -11,6 +11,9 @@ use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Mail;
 use Tests\TestCase;
 
+/**
+ * Prepara compras y transportes de prueba para comprobar el envío y el historial de alertas.
+ */
 abstract class AlertTestCase extends TestCase
 {
     use RefreshDatabase;
@@ -27,13 +30,16 @@ abstract class AlertTestCase extends TestCase
 
     protected User $operator;
 
+    /**
+     * Aísla la cola, el correo y las credenciales de SMS de los servicios reales.
+     */
     protected function beforeRefreshingDatabase(): void
     {
         config([
             'database.default' => 'sqlite',
             'database.connections.sqlite.database' => ':memory:',
             'database.connections.sqlite.url' => null,
-            'app.key' => 'base64:'.base64_encode(random_bytes(32)),
+            'app.key' => 'base64:' . base64_encode(random_bytes(32)),
             'jwt.secret' => bin2hex(random_bytes(32)),
             'jwt.algo' => 'HS256',
             'cache.default' => 'array',
@@ -42,13 +48,16 @@ abstract class AlertTestCase extends TestCase
             'queue.failed.database' => 'sqlite',
             'mail.default' => 'array',
             'mail.from.address' => 'farmacia@example.test',
-            'services.twilio.sid' => 'AC'.str_repeat('0', 32),
+            'services.twilio.sid' => 'AC' . str_repeat('0', 32),
             'services.twilio.token' => 'token-de-prueba',
             'services.twilio.from' => '+12025550124',
             'services.twilio.trial_mode' => false,
         ]);
     }
 
+    /**
+     * Autentica un operador y prepara el cliente, el medicamento y el lote usados en los envíos.
+     */
     protected function setUp(): void
     {
         parent::setUp();
@@ -72,8 +81,20 @@ abstract class AlertTestCase extends TestCase
         ]);
     }
 
-    protected function createOrder(?Customer $customer = null, ?string $purchasedAt = null, ?Medication $medication = null): int
-    {
+    /**
+     * Registra una compra de un medicamento y devuelve el identificador del pedido.
+     *
+     * @param Customer|null $customer Cliente de la compra, o el del caso si se omite.
+     * @param string|null $purchasedAt Fecha de compra, o la del día si se omite.
+     * @param Medication|null $medication Medicamento utilizado en la compra de prueba.
+     *
+     * @return int Identificador del pedido creado.
+     */
+    protected function createOrder(
+        ?Customer $customer = null,
+        ?string $purchasedAt = null,
+        ?Medication $medication = null
+    ): int {
         $customer ??= $this->customer;
         $medication ??= $this->medication;
         $order = $customer->orders()->create(['purchase_date' => $purchasedAt ?? date('Y-m-d')]);
@@ -82,11 +103,19 @@ abstract class AlertTestCase extends TestCase
         return $order->id;
     }
 
+    /**
+     * Recupera los mensajes aceptados por el transporte de correo en memoria.
+     *
+     * @return Collection<int, \Symfony\Component\Mailer\SentMessage> Mensajes del transporte de prueba.
+     */
     protected function sentEmails(): Collection
     {
         return Mail::mailer('array')->getSymfonyTransport()->messages();
     }
 
+    /**
+     * Procesa la cola de alertas mediante el mismo comando que invoca el programador.
+     */
     protected function runEmailWorker(): void
     {
         $this->artisan('alerts:process-emails')->assertSuccessful();

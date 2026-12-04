@@ -4,13 +4,26 @@ namespace App\Http\Requests;
 
 use Illuminate\Foundation\Http\FormRequest;
 
+/**
+ * Valida los datos de una entrega que se incorpora al historial de alertas.
+ */
 class AlertRequest extends FormRequest
 {
+    /**
+     * Permite que Laravel valide el registro de una entrega.
+     *
+     * @return bool
+     */
     public function authorize(): bool
     {
         return true;
     }
 
+    /**
+     * Exige un pedido y un medicamento existentes y una fecha de envío hasta el momento actual.
+     *
+     * @return array<string, list<string>>
+     */
     public function rules(): array
     {
         return [
@@ -21,6 +34,11 @@ class AlertRequest extends FormRequest
         ];
     }
 
+    /**
+     * Define los mensajes de validación para el registro de una entrega.
+     *
+     * @return array<string, string>
+     */
     public function messages(): array
     {
         return [

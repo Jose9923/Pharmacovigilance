@@ -4,13 +4,26 @@ namespace App\Http\Requests;
 
 use Illuminate\Foundation\Http\FormRequest;
 
+/**
+ * Valida el alta de un pedido con su lista inicial de medicamentos.
+ */
 class StoreOrderRequest extends FormRequest
 {
+    /**
+     * Permite que Laravel valide la creación del pedido.
+     *
+     * @return bool
+     */
     public function authorize(): bool
     {
         return true;
     }
 
+    /**
+     * Exige un cliente existente, la fecha de compra y al menos un medicamento del catálogo.
+     *
+     * @return array<string, list<string>>
+     */
     public function rules(): array
     {
         return [
@@ -21,6 +34,11 @@ class StoreOrderRequest extends FormRequest
         ];
     }
 
+    /**
+     * Define los mensajes de validación para la creación del pedido.
+     *
+     * @return array<string, string>
+     */
     public function messages(): array
     {
         return [

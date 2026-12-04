@@ -5,8 +5,14 @@ namespace Database\Seeders;
 use App\Models\Customer;
 use Illuminate\Database\Seeder;
 
+/**
+ * Clientes de ejemplo para probar compras y canales de contacto.
+ */
 class CustomerSeeder extends Seeder
 {
+    /**
+     * Crea clientes con correo y ejemplos con y sin teléfono.
+     */
     public function run(): void
     {
         $examples = [

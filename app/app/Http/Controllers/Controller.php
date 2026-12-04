@@ -18,8 +18,19 @@ use PHPOpenSourceSaver\JWTAuth\Exceptions\UserNotDefinedException;
 use Symfony\Component\HttpKernel\Exception\ConflictHttpException;
 use Throwable;
 
+/**
+ * Traduce las excepciones de los controladores al formato de error de la API.
+ */
 abstract class Controller
 {
+    /**
+     * Asigna el estado HTTP según la excepción y registra los fallos inesperados.
+     *
+     * @param Throwable $exception       Excepción capturada durante la operación.
+     * @param string    $notFoundMessage Mensaje público cuando el recurso no existe.
+     *
+     * @return JsonResponse Error HTTP con los detalles de validación cuando corresponda.
+     */
     protected function crudError(Throwable $exception, string $notFoundMessage = 'Record not found'): JsonResponse
     {
         if ($exception instanceof AuthenticationException) {
@@ -30,8 +41,10 @@ abstract class Controller
             return ApiResponse::error($exception->getMessage(), 403);
         }
 
-        if ($exception instanceof TokenInvalidException || $exception instanceof TokenExpiredException
-            || $exception instanceof InvalidClaimException || $exception instanceof UserNotDefinedException) {
+        if (
+            $exception instanceof TokenInvalidException || $exception instanceof TokenExpiredException
+            || $exception instanceof InvalidClaimException || $exception instanceof UserNotDefinedException
+        ) {
             return ApiResponse::error('The token could not be refreshed', 401)
                 ->header('WWW-Authenticate', 'Bearer');
         }

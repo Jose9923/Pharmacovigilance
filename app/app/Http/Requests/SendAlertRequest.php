@@ -6,13 +6,26 @@ use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Support\Carbon;
 use Illuminate\Validation\Rule;
 
+/**
+ * Valida las compras y los canales seleccionados para enviar una alerta de lote.
+ */
 class SendAlertRequest extends FormRequest
 {
+    /**
+     * Permite que Laravel valide el envío de alertas.
+     *
+     * @return bool
+     */
     public function authorize(): bool
     {
         return true;
     }
 
+    /**
+     * Exige pedidos distintos y un mensaje cuando el envío incluye correo electrónico.
+     *
+     * @return array<string, list<string|object>>
+     */
     public function rules(): array
     {
         $startDate = $this->input('start_date');
@@ -39,6 +52,11 @@ class SendAlertRequest extends FormRequest
         ];
     }
 
+    /**
+     * Define los mensajes de validación para el envío de alertas.
+     *
+     * @return array<string, string>
+     */
     public function messages(): array
     {
         return [

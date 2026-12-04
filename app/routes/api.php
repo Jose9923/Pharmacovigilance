@@ -9,6 +9,7 @@ use App\Http\Controllers\RolePermissionController;
 use App\Http\Controllers\UserController;
 use Illuminate\Support\Facades\Route;
 
+// El inicio de sesión valida las credenciales y la renovación comprueba el token recibido.
 Route::post('login', [UserController::class, 'login'])->name('login');
 Route::post('refresh', [UserController::class, 'refresh'])->name('refresh');
 
@@ -16,16 +17,19 @@ Route::middleware('auth:api')->group(function () {
     Route::middleware('admin')->group(function () {
         Route::get('roles', [RolePermissionController::class, 'roles'])->name('roles.index');
         Route::get('permissions', [RolePermissionController::class, 'permissions'])->name('permissions.index');
-        Route::put('roles/{role}/permissions', [RolePermissionController::class, 'update'])->name('roles.permissions.update');
+        Route::put('roles/{role}/permissions', [RolePermissionController::class, 'update'])
+            ->name('roles.permissions.update');
     });
 
     Route::middleware('permission:users.manage')->group(function () {
-        Route::get('users/customer-options', [UserController::class, 'customerOptions'])->name('users.customer-options');
+        Route::get('users/customer-options', [UserController::class, 'customerOptions'])
+            ->name('users.customer-options');
         Route::apiResource('users', UserController::class)->parameters(['users' => 'id'])->except('update');
         Route::put('users/{id}', [UserController::class, 'update'])->name('users.update');
         Route::patch('users/{id}', [UserController::class, 'patch'])->name('users.patch');
     });
 
+    // El cliente puede consultar y exportar sus compras. El servicio limita ambas operaciones a sus pedidos.
     Route::middleware('permission:operations.read,orders.own.read')->group(function () {
         Route::get('orders', [OrderController::class, 'index'])->name('orders.index');
         Route::get('orders/export', [OrderController::class, 'export'])->name('orders.export');
@@ -70,6 +74,7 @@ Route::middleware('auth:api')->group(function () {
         Route::delete('order-items/{id}', [OrderItemController::class, 'destroy'])->name('order-items.destroy');
     });
 
+    // Enviar un aviso y corregir el historial de entregas requieren permisos independientes.
     Route::middleware('permission:alerts.send')->group(function () {
         Route::post('alerts/send', [AlertController::class, 'send']);
     });

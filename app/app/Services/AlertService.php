@@ -17,24 +17,60 @@ use Symfony\Component\HttpKernel\Exception\ConflictHttpException;
 use Symfony\Component\Mailer\Exception\TransportExceptionInterface;
 use Throwable;
 
+/**
+ * Coordina el envío de alertas por lote y el historial de notificaciones de cada compra.
+ */
 class AlertService
 {
+    /**
+     * Conecta la auditoría de envíos, la entrega por SMS y el estado de los pedidos.
+     *
+     * @param AlertRepository $alerts Acceso al historial de envíos y a las compras por lote.
+     * @param SmsService $sms Servicio que solicita el envío por SMS.
+     * @param OrderRepository $orders Repositorio de pedidos y sus estados de alerta.
+     */
     public function __construct(
         private readonly AlertRepository $alerts,
         private readonly SmsService $sms,
         private readonly OrderRepository $orders,
-    ) {}
+    ) {
+    }
 
+    /**
+     * Consulta el historial de alertas en orden de registro.
+     *
+     * @return Collection<int, Alert>
+     */
     public function all(): Collection
     {
         return $this->alerts->all();
     }
 
+    /**
+     * Busca una alerta de la auditoría por su identificador.
+     *
+     * @param int $id Identificador de la alerta.
+     *
+     * @return Alert
+     *
+     * @throws \Illuminate\Database\Eloquent\ModelNotFoundException Si el registro solicitado no existe.
+     */
     public function findOrFail(int $id): Alert
     {
         return $this->alerts->findOrFail($id);
     }
 
+    /**
+     * Registra un envío ya realizado y recalcula el estado del pedido.
+     *
+     * @param int $actorId Identificador del usuario responsable del envío.
+     * @param array<string, mixed> $data Pedido, medicamento, canal y fecha del envío.
+     *
+     * @return Alert
+     *
+     * @throws ValidationException Si el medicamento no pertenece al pedido o el pedido no existe.
+     * @throws ConflictHttpException Si ya se registró ese envío para el canal.
+     */
     public function create(int $actorId, array $data): Alert
     {
         DB::beginTransaction();
@@ -54,6 +90,17 @@ class AlertService
         }
     }
 
+    /**
+     * Corrige un registro de envío y recalcula los pedidos afectados por el cambio.
+     *
+     * @param int $id Identificador de la alerta.
+     * @param array<string, mixed> $data Pedido, medicamento, canal y fecha del envío.
+     *
+     * @return Alert
+     *
+     * @throws ValidationException Si la compra indicada no es válida.
+     * @throws ConflictHttpException Si la alerta cambió de pedido o existe otro envío para el canal.
+     */
     public function update(int $id, array $data): Alert
     {
         $original = $this->alerts->findOrFail($id);
@@ -81,6 +128,15 @@ class AlertService
         }
     }
 
+    /**
+     * Elimina un registro de envío y recalcula los canales pendientes del pedido.
+     *
+     * @param int $id Identificador de la alerta.
+     *
+     * @return void
+     *
+     * @throws ConflictHttpException Si la alerta cambió de pedido durante la operación.
+     */
     public function delete(int $id): void
     {
         $original = $this->alerts->findOrFail($id);
@@ -98,6 +154,16 @@ class AlertService
         }
     }
 
+    /**
+     * Bloquea los pedidos y comprueba que la alerta siga en su pedido original.
+     *
+     * @param Alert $original Registro leído antes de iniciar la transacción.
+     * @param int $orderId Pedido de destino indicado en la modificación.
+     *
+     * @return Alert
+     *
+     * @throws ConflictHttpException Si otra operación trasladó la alerta.
+     */
     private function lockForChange(Alert $original, int $orderId): Alert
     {
         $this->alerts->lockOrders([$original->order_id, $orderId]);
@@ -109,6 +175,19 @@ class AlertService
         return $alert;
     }
 
+    /**
+     * Valida la compra y obtiene los datos que identifican un envío por canal.
+     *
+     * @param int $orderId Identificador del pedido.
+     * @param int $medicationId Identificador del medicamento.
+     * @param string $channel Canal de notificación (email o sms).
+     * @param int|null $exceptId Identificador de la alerta que se excluye al comprobar duplicados.
+     *
+     * @return array{order_id: int, medication_id: int, customer_id: int, channel: string}
+     *
+     * @throws ValidationException Si el pedido no existe o no contiene el medicamento.
+     * @throws ConflictHttpException Si la compra ya cuenta con una alerta por el mismo canal.
+     */
     private function purchaseFields(int $orderId, int $medicationId, string $channel, ?int $exceptId = null): array
     {
         $order = $this->alerts->lockOrders([$orderId])->first();
@@ -124,12 +203,35 @@ class AlertService
         $this->alerts->lockCustomer($order->customer_id);
 
         if ($this->alerts->alreadyRecorded($orderId, $medicationId, $exceptId, $channel)) {
-            throw new ConflictHttpException('An alert already exists for this medication, order, and delivery channel.');
+            throw new ConflictHttpException(
+                'An alert already exists for this medication, order, and delivery channel.'
+            );
         }
 
-        return ['order_id' => $orderId, 'medication_id' => $medicationId, 'customer_id' => $order->customer_id, 'channel' => $channel];
+        return [
+            'order_id' => $orderId,
+            'medication_id' => $medicationId,
+            'customer_id' => $order->customer_id,
+            'channel' => $channel,
+        ];
     }
 
+    /**
+     * Agrupa los pedidos por cliente y lote, encola los correos y solicita los SMS.
+     *
+     * @param int $actorId Identificador del usuario responsable del envío.
+     * @param string $lot Número del lote afectado.
+     * @param array<int, int> $orderIds Identificadores de los pedidos seleccionados.
+     * @param list<string> $channels Canales solicitados para cada cliente.
+     * @param string|null $subject Asunto del correo. Si se omite, se utiliza el asunto predeterminado.
+     * @param string|null $body Texto adicional que escribió el usuario para el correo.
+     * @param array{start_date?: string|null, end_date?: string|null} $dateFilters Fechas de compra en formato Y-m-d.
+     *
+     * @return array{queued_customers: int, sent_customers: int, skipped_customers: int,
+     *     failed_customers: int, deliveries: list<array{customer_id: int, channel: string, status: string}>}
+     *
+     * @throws ValidationException Si algún pedido no corresponde al lote y periodo indicados.
+     */
     public function send(
         int $actorId,
         string $lot,
@@ -144,7 +246,8 @@ class AlertService
 
         if ($orders->isEmpty() || $orders->count() !== count($orderIds)) {
             throw ValidationException::withMessages([
-                'order_ids' => 'All selected orders must contain the specified lot and have a purchase date within the selected period.',
+                'order_ids' => 'All selected orders must contain the specified lot '
+                    . 'and have a purchase date within the selected period.',
             ]);
         }
 
@@ -163,9 +266,18 @@ class AlertService
                     if ($channel === 'email') {
                         $status = $this->queueEmail($actorId, $customerId, $lot, $ids, $subject, $body, $range);
                     } else {
-                        $status = $this->deliverToCustomer($actorId, $customerId, $lot, $ids, 'sms', null, null, $range);
+                        $status = $this->deliverToCustomer(
+                            $actorId,
+                            $customerId,
+                            $lot,
+                            $ids,
+                            'sms',
+                            null,
+                            null,
+                            $range,
+                        );
                     }
-                } catch (TransportExceptionInterface|AlertDeliveryException $exception) {
+                } catch (TransportExceptionInterface | AlertDeliveryException $exception) {
                     Log::error('The provider did not confirm that it accepted the alert', [
                         'channel' => $channel,
                         'customer_id' => $customerId,
@@ -199,6 +311,19 @@ class AlertService
         ];
     }
 
+    /**
+     * Encola un correo si quedan compras del cliente pendientes de notificar.
+     *
+     * @param int $actorId Identificador del usuario responsable del envío.
+     * @param int $customerId Identificador del cliente titular de la compra.
+     * @param string $lot Número del lote afectado.
+     * @param array<int, int> $orderIds Identificadores de los pedidos seleccionados.
+     * @param string|null $subject Asunto del correo. Si se omite, se utiliza el asunto predeterminado.
+     * @param string|null $body Texto adicional que escribió el usuario para el correo.
+     * @param PurchaseDateRange $range Periodo de compra, con límite final exclusivo.
+     *
+     * @return 'queued'|'already_sent'|'queue_failed'
+     */
     private function queueEmail(
         int $actorId,
         int $customerId,
@@ -231,6 +356,24 @@ class AlertService
         return 'queued';
     }
 
+    /**
+     * Envía una alerta por cliente y confirma su auditoría cuando el proveedor acepta el mensaje.
+     *
+     * @param int $actorId Identificador del usuario responsable del envío.
+     * @param int $customerId Identificador del cliente titular de la compra.
+     * @param string $lot Número del lote afectado.
+     * @param array<int, int> $orderIds Identificadores de los pedidos seleccionados.
+     * @param string $channel Canal de notificación (email o sms).
+     * @param string|null $subject Asunto del correo. Si se omite, se utiliza el asunto predeterminado.
+     * @param string|null $body Texto adicional que escribió el usuario para el correo.
+     * @param PurchaseDateRange $range Periodo de compra, con límite final exclusivo.
+     *
+     * @return 'sent'|'already_sent'|'invalid_phone'|'not_configured'
+     *
+     * @throws ValidationException Si los pedidos ya no coinciden con el cliente, lote y periodo.
+     * @throws AlertDeliveryException Si el proveedor no confirma la aceptación del mensaje.
+     * @throws TransportExceptionInterface Si hay un error de transporte al enviar el correo.
+     */
     public function deliverToCustomer(
         int $actorId,
         int $customerId,
@@ -250,7 +393,9 @@ class AlertService
             $orders = $this->alerts->ordersForLot($lot, $orderIds, $range);
 
             if ($orders->where('customer_id', $customerId)->count() !== count($orderIds)) {
-                throw ValidationException::withMessages(['order_ids' => 'The selected orders have changed. Check the lot number, date range, and customer.']);
+                throw ValidationException::withMessages([
+                    'order_ids' => 'The selected orders have changed. Check the lot number, date range, and customer.',
+                ]);
             }
 
             $purchases = $this->alerts->pendingPurchases($customerId, $lot, $orderIds, $channel, $range);

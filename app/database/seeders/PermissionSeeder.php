@@ -5,6 +5,9 @@ namespace Database\Seeders;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\DB;
 
+/**
+ * Catálogo de permisos que utilizan las rutas de la API.
+ */
 class PermissionSeeder extends Seeder
 {
     public const NAMES = [
@@ -17,6 +20,9 @@ class PermissionSeeder extends Seeder
         'alerts.manage',
     ];
 
+    /**
+     * Inserta las operaciones que después se pueden asignar a los roles.
+     */
     public function run(): void
     {
         foreach (self::NAMES as $name) {

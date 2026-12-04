@@ -11,6 +11,9 @@ use Illuminate\Validation\ValidationException;
 use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
 use Throwable;
 
+/**
+ * Define respuestas JSON para errores de validación, autenticación y peticiones HTTP.
+ */
 class Handler extends ExceptionHandler
 {
     protected $dontFlash = [
@@ -19,6 +22,11 @@ class Handler extends ExceptionHandler
         'password_confirmation',
     ];
 
+    /**
+     * Registra el tratamiento de excepciones para rutas de API y solicitudes que esperan JSON.
+     *
+     * @return void
+     */
     public function register(): void
     {
         $this->renderable(function (Throwable $e, Request $request) {
@@ -47,7 +55,6 @@ class Handler extends ExceptionHandler
             }
 
             if ($e instanceof HttpExceptionInterface) {
-
                 $code = $e->getStatusCode();
 
                 $messages = [

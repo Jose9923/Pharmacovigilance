@@ -7,10 +7,16 @@ use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\DB;
 use Throwable;
 
+/**
+ * Coordina la carga de datos de ejemplo de la plataforma.
+ */
 class DatabaseSeeder extends Seeder
 {
     use WithoutModelEvents;
 
+    /**
+     * Carga los catálogos, las cuentas, las compras y su historial en una transacción.
+     */
     public function run(): void
     {
         DB::beginTransaction();

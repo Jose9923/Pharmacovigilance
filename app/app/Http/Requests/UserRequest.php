@@ -6,13 +6,26 @@ use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\Rules\Password;
 
+/**
+ * Valida los datos de una cuenta al crearla o actualizarla mediante PUT.
+ */
 class UserRequest extends FormRequest
 {
+    /**
+     * Permite que Laravel valide los datos de la cuenta.
+     *
+     * @return bool
+     */
     public function authorize(): bool
     {
         return true;
     }
 
+    /**
+     * Comprueba usuario y contraseña y valida el rol y el cliente cuando se indican.
+     *
+     * @return array<string, list<string|object>>
+     */
     public function rules(): array
     {
         $userId = filter_var($this->route('id'), FILTER_VALIDATE_INT, [
@@ -37,12 +50,17 @@ class UserRequest extends FormRequest
                 Password::defaults(),
                 Rule::when(
                     config('hashing.driver') === 'bcrypt',
-                    'regex:/\A[^\x00]{1,'.min(72, config('hashing.bcrypt.limit') ?: 72).'}\z/',
+                    'regex:/\A[^\x00]{1,' . min(72, config('hashing.bcrypt.limit') ?: 72) . '}\z/',
                 ),
             ],
         ];
     }
 
+    /**
+     * Define los mensajes de validación para los datos de la cuenta.
+     *
+     * @return array<string, string>
+     */
     public function messages(): array
     {
         return [

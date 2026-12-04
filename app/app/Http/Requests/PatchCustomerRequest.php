@@ -4,13 +4,26 @@ namespace App\Http\Requests;
 
 use Illuminate\Foundation\Http\FormRequest;
 
+/**
+ * Valida los cambios parciales en los datos de contacto del cliente.
+ */
 class PatchCustomerRequest extends FormRequest
 {
+    /**
+     * Permite que Laravel valide los cambios en el cliente.
+     *
+     * @return bool
+     */
     public function authorize(): bool
     {
         return true;
     }
 
+    /**
+     * Comprueba el nombre, el correo y el teléfono que se incluyan en la petición.
+     *
+     * @return array<string, list<string>>
+     */
     public function rules(): array
     {
         return [
@@ -20,6 +33,11 @@ class PatchCustomerRequest extends FormRequest
         ];
     }
 
+    /**
+     * Define los mensajes de validación para los cambios en el cliente.
+     *
+     * @return array<string, string>
+     */
     public function messages(): array
     {
         return [

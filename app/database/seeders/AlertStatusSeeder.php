@@ -6,8 +6,14 @@ use App\Models\AlertStatus;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\DB;
 
+/**
+ * Catálogo de estados de notificación de un pedido.
+ */
 class AlertStatusSeeder extends Seeder
 {
+    /**
+     * Inserta los cuatro estados con los identificadores que utilizan las compras.
+     */
     public function run(): void
     {
         DB::table('alert_statuses')->insert([

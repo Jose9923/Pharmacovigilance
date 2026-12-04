@@ -5,14 +5,19 @@ namespace App\Helpers;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Http\JsonResponse;
 
+/**
+ * Construye el formato JSON que comparten las respuestas de la API.
+ */
 class ApiResponse
 {
     /**
-     * Retorna una respuesta JSON exitosa.
+     * Entrega los datos de la operación e incluye los totales si recibe una página de resultados.
      *
-     * @param  mixed  $data  Datos de la operación.
-     * @param  string  $message  Mensaje de la operación.
-     * @param  int  $code  Código HTTP.
+     * @param mixed $data Resultado de la operación o página del listado.
+     * @param string $message Mensaje para el consumidor de la API.
+     * @param int $code Código de estado HTTP.
+     *
+     * @return JsonResponse
      */
     public static function success(
         $data = null,
@@ -41,11 +46,13 @@ class ApiResponse
     }
 
     /**
-     * Retorna una respuesta JSON de error.
+     * Devuelve el motivo del fallo y los detalles de validación cuando están disponibles.
      *
-     * @param  string  $message  Mensaje de error.
-     * @param  int  $code  Código HTTP.
-     * @param  mixed|null  $errors  Detalles del error.
+     * @param string $message Mensaje de error para el consumidor de la API.
+     * @param int $code Código de estado HTTP.
+     * @param mixed $errors Detalles del fallo o errores por campo.
+     *
+     * @return JsonResponse
      */
     public static function error(
         string $message = 'Internal server error',

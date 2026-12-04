@@ -9,6 +9,9 @@ use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
+/**
+ * Comprueba permisos, coherencia e historial al modificar los medicamentos de un pedido.
+ */
 class OrderEditingTest extends TestCase
 {
     use RefreshDatabase;
@@ -21,16 +24,22 @@ class OrderEditingTest extends TestCase
 
     private User $admin;
 
+    /**
+     * Configura la base en memoria para cada escenario de edición.
+     */
     protected function beforeRefreshingDatabase(): void
     {
         config([
             'database.default' => 'sqlite',
             'database.connections.sqlite.database' => ':memory:',
             'database.connections.sqlite.url' => null,
-            'app.key' => 'base64:'.base64_encode(random_bytes(32)),
+            'app.key' => 'base64:' . base64_encode(random_bytes(32)),
         ]);
     }
 
+    /**
+     * Prepara una cuenta administradora, un cliente y dos medicamentos de lotes distintos.
+     */
     protected function setUp(): void
     {
         parent::setUp();
@@ -47,13 +56,16 @@ class OrderEditingTest extends TestCase
         $this->second = Medication::create(['name' => 'Second medication', 'lot_number' => 'LOT-B']);
     }
 
+    /**
+     * Comprueba que el operador puede modificar una línea y agregar otra al mismo pedido.
+     */
     public function test_operator_can_edit_and_add_lines(): void
     {
         $operator = User::create(['username' => 'operator', 'password' => 'test-password', 'role' => 'operador']);
         $this->actingAs($operator, 'api');
         $order = $this->orderWith($this->first, $this->first);
         [$changed, $untouched] = $order->items()->orderBy('id')->pluck('id')->all();
-        $url = '/api/orders/'.$order->id;
+        $url = '/api/orders/' . $order->id;
 
         $this->patchJson($url, [
             'purchase_date' => '2024-04-02 15:00:00',
@@ -78,6 +90,9 @@ class OrderEditingTest extends TestCase
         $this->assertSame('2024-04-02', $order->fresh()->purchase_date->toDateString());
     }
 
+    /**
+     * Comprueba que intentar una eliminación sin permiso revierte el resto de los cambios solicitados.
+     */
     public function test_forbidden_deletion_leaves_the_order_unchanged(): void
     {
         $operator = User::create(['username' => 'operator', 'password' => 'test-password', 'role' => 'operador']);
@@ -85,7 +100,7 @@ class OrderEditingTest extends TestCase
         $order = $this->orderWith($this->first, $this->first);
         [$changed, $removed] = $order->items()->orderBy('id')->pluck('id')->all();
 
-        $this->patchJson('/api/orders/'.$order->id, [
+        $this->patchJson('/api/orders/' . $order->id, [
             'purchase_date' => '2024-04-02',
             'items' => [
                 ['id' => $changed, 'medication_id' => $this->second->id],
@@ -100,6 +115,9 @@ class OrderEditingTest extends TestCase
         $this->assertSame('2024-04-01', $order->fresh()->purchase_date->toDateString());
     }
 
+    /**
+     * Verifica que agregar y editar líneas exige permiso de escritura.
+     */
     public function test_adding_or_editing_lines_requires_write_permission(): void
     {
         $operator = User::create(['username' => 'operator', 'password' => 'test-password', 'role' => 'operador']);
@@ -110,7 +128,7 @@ class OrderEditingTest extends TestCase
         $this->actingAs($operator, 'api');
         $order = $this->orderWith($this->first);
         $line = $order->items()->firstOrFail();
-        $url = '/api/orders/'.$order->id;
+        $url = '/api/orders/' . $order->id;
 
         $this->patchJson($url, [
             'items' => [['id' => $line->id, 'medication_id' => $this->second->id]],
@@ -124,6 +142,9 @@ class OrderEditingTest extends TestCase
         $this->assertSame($this->first->id, $line->fresh()->medication_id);
     }
 
+    /**
+     * Comprueba que una referencia a una línea inválida conserva el pedido y sus medicamentos.
+     */
     public function test_invalid_line_ids_leave_orders_unchanged(): void
     {
         $order = $this->orderWith($this->first, $this->second);
@@ -140,7 +161,7 @@ class OrderEditingTest extends TestCase
         ];
 
         foreach ($invalid as $changes) {
-            $this->patchJson('/api/orders/'.$order->id, ['purchase_date' => '2024-04-03', ...$changes])
+            $this->patchJson('/api/orders/' . $order->id, ['purchase_date' => '2024-04-03', ...$changes])
                 ->assertUnprocessable();
 
             $this->assertSame('2024-04-01', $order->fresh()->purchase_date->toDateString());
@@ -150,13 +171,16 @@ class OrderEditingTest extends TestCase
         }
     }
 
+    /**
+     * Verifica que eliminar o trasladar la última línea de un pedido está prohibido.
+     */
     public function test_last_line_cannot_be_removed_or_moved(): void
     {
         $order = $this->orderWith($this->first);
         $other = $this->orderWith($this->second);
         $line = $order->items()->firstOrFail();
-        $url = '/api/orders/'.$order->id;
-        $itemUrl = '/api/order-items/'.$line->id;
+        $url = '/api/orders/' . $order->id;
+        $itemUrl = '/api/order-items/' . $line->id;
 
         $this->patchJson($url, ['removed_item_ids' => [$line->id]])->assertConflict();
         $this->deleteJson($itemUrl)->assertConflict();
@@ -165,6 +189,9 @@ class OrderEditingTest extends TestCase
         $this->assertDatabaseHas('order_items', ['id' => $line->id, 'order_id' => $order->id]);
     }
 
+    /**
+     * Comprueba que una línea adicional se puede trasladar a otro pedido y eliminar.
+     */
     public function test_extra_lines_can_be_moved_and_deleted(): void
     {
         $order = $this->orderWith($this->first);
@@ -175,7 +202,7 @@ class OrderEditingTest extends TestCase
             'medication_id' => $this->first->id,
         ])->assertCreated();
         $extra = $created->json('data.id');
-        $itemUrl = '/api/order-items/'.$extra;
+        $itemUrl = '/api/order-items/' . $extra;
 
         $this->patchJson($itemUrl, ['order_id' => $other->id])->assertOk();
         $this->assertDatabaseHas('order_items', ['id' => $extra, 'order_id' => $other->id]);
@@ -186,15 +213,18 @@ class OrderEditingTest extends TestCase
         $this->assertSame(1, $other->items()->count());
     }
 
+    /**
+     * Verifica que el último medicamento se puede cambiar o reemplazar si el pedido conserva una línea.
+     */
     public function test_last_line_can_be_edited_or_replaced(): void
     {
         $order = $this->orderWith($this->first);
         $line = $order->items()->firstOrFail();
 
-        $this->patchJson('/api/order-items/'.$line->id, ['medication_id' => $this->second->id])->assertOk();
+        $this->patchJson('/api/order-items/' . $line->id, ['medication_id' => $this->second->id])->assertOk();
         $this->assertSame($this->second->id, $line->fresh()->medication_id);
 
-        $this->patchJson('/api/orders/'.$order->id, [
+        $this->patchJson('/api/orders/' . $order->id, [
             'removed_item_ids' => [$line->id],
             'items' => [['medication_id' => $this->second->id]],
         ])->assertOk();
@@ -203,22 +233,28 @@ class OrderEditingTest extends TestCase
         $this->assertSame([$this->second->id], $order->items()->pluck('medication_id')->all());
     }
 
+    /**
+     * Comprueba que eliminar un pedido elimina sus líneas y conserva las de otros pedidos.
+     */
     public function test_deleting_an_order_removes_only_its_lines(): void
     {
         $order = $this->orderWith($this->first);
         $other = $this->orderWith($this->second);
 
-        $this->deleteJson('/api/orders/'.$order->id)->assertOk();
+        $this->deleteJson('/api/orders/' . $order->id)->assertOk();
 
         $this->assertDatabaseMissing('orders', ['id' => $order->id]);
         $this->assertDatabaseMissing('order_items', ['order_id' => $order->id]);
         $this->assertSame(1, $other->items()->count());
     }
 
+    /**
+     * Comprueba que corregir un pedido vacío exige incluir al menos un medicamento.
+     */
     public function test_editing_an_empty_order_requires_a_medication(): void
     {
         $order = $this->orderWith();
-        $url = '/api/orders/'.$order->id;
+        $url = '/api/orders/' . $order->id;
 
         $this->patchJson($url, ['purchase_date' => '2024-05-02'])->assertConflict();
         $this->assertSame('2024-04-01', $order->fresh()->purchase_date->toDateString());
@@ -234,6 +270,9 @@ class OrderEditingTest extends TestCase
             ->assertJsonPath('data.medications.0.id', $this->first->id);
     }
 
+    /**
+     * Comprueba que una alerta registrada obliga a conservar su medicamento en el pedido.
+     */
     public function test_alerted_medication_must_stay_on_the_order(): void
     {
         $order = $this->orderWith($this->first, $this->first, $this->second);
@@ -244,7 +283,7 @@ class OrderEditingTest extends TestCase
             'medication_id' => $this->first->id,
             'sent_at' => '2024-04-02',
         ]);
-        $url = '/api/orders/'.$order->id;
+        $url = '/api/orders/' . $order->id;
 
         $this->patchJson($url, [
             'items' => [['id' => $one, 'medication_id' => $this->second->id]],
@@ -254,13 +293,20 @@ class OrderEditingTest extends TestCase
 
         $this->patchJson($url, ['removed_item_ids' => [$one]])->assertOk();
         $this->patchJson($url, ['removed_item_ids' => [$two]])->assertConflict();
-        $this->deleteJson('/api/order-items/'.$two)->assertConflict();
+        $this->deleteJson('/api/order-items/' . $two)->assertConflict();
         $this->deleteJson($url)->assertConflict();
 
         $this->assertSame(1, $order->items()->where('medication_id', $this->first->id)->count());
         $this->assertSame(1, $order->alerts()->count());
     }
 
+    /**
+     * Prepara un pedido del cliente con una línea por cada medicamento recibido.
+     *
+     * @param Medication ...$medications Medicamentos que se agregan en el orden indicado.
+     *
+     * @return Order Pedido con sus medicamentos registrados.
+     */
     private function orderWith(Medication ...$medications): Order
     {
         $order = $this->customer->orders()->create(['purchase_date' => '2024-04-01']);

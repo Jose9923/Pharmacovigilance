@@ -4,13 +4,26 @@ namespace App\Http\Requests;
 
 use Illuminate\Foundation\Http\FormRequest;
 
+/**
+ * Valida una modificación parcial del nombre o lote de un medicamento.
+ */
 class PatchMedicationRequest extends FormRequest
 {
+    /**
+     * Permite que Laravel valide los cambios en el medicamento.
+     *
+     * @return bool
+     */
     public function authorize(): bool
     {
         return true;
     }
 
+    /**
+     * Comprueba el nombre y el lote cuando se envían en la petición.
+     *
+     * @return array<string, list<string>>
+     */
     public function rules(): array
     {
         return [
@@ -19,6 +32,11 @@ class PatchMedicationRequest extends FormRequest
         ];
     }
 
+    /**
+     * Define los mensajes de validación para los cambios en el medicamento.
+     *
+     * @return array<string, string>
+     */
     public function messages(): array
     {
         return [

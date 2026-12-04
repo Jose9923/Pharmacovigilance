@@ -4,13 +4,26 @@ namespace App\Http\Requests;
 
 use Illuminate\Foundation\Http\FormRequest;
 
+/**
+ * Valida los datos de contacto al crear o actualizar un cliente.
+ */
 class CustomerRequest extends FormRequest
 {
+    /**
+     * Permite que Laravel valide los datos de contacto del cliente.
+     *
+     * @return bool
+     */
     public function authorize(): bool
     {
         return true;
     }
 
+    /**
+     * Exige nombre y correo y admite un teléfono opcional.
+     *
+     * @return array<string, list<string>>
+     */
     public function rules(): array
     {
         return [
@@ -20,6 +33,11 @@ class CustomerRequest extends FormRequest
         ];
     }
 
+    /**
+     * Define los mensajes de validación para los datos de contacto del cliente.
+     *
+     * @return array<string, string>
+     */
     public function messages(): array
     {
         return [

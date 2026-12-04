@@ -4,23 +4,49 @@ namespace App\Http\Requests;
 
 use Illuminate\Foundation\Http\FormRequest;
 
+/**
+ * Valida los campos de una entrega del historial en una modificación parcial.
+ */
 class PatchAlertRequest extends FormRequest
 {
+    /**
+     * Permite que Laravel valide los cambios en la alerta.
+     *
+     * @return bool
+     */
     public function authorize(): bool
     {
         return true;
     }
 
+    /**
+     * Comprueba el pedido, el medicamento, la fecha y el canal que se incluyan en el cambio.
+     *
+     * @return array<string, list<string>>
+     */
     public function rules(): array
     {
         return [
             'order_id' => ['sometimes', 'bail', 'required', 'integer', 'numeric', 'min:1', 'exists:orders,id'],
-            'medication_id' => ['sometimes', 'bail', 'required', 'integer', 'numeric', 'min:1', 'exists:medications,id'],
+            'medication_id' => [
+                'sometimes',
+                'bail',
+                'required',
+                'integer',
+                'numeric',
+                'min:1',
+                'exists:medications,id',
+            ],
             'sent_at' => ['sometimes', 'bail', 'required', 'date', 'before_or_equal:now'],
             'channel' => ['sometimes', 'bail', 'required', 'string', 'in:email,sms'],
         ];
     }
 
+    /**
+     * Define los mensajes de validación para los cambios en la alerta.
+     *
+     * @return array<string, string>
+     */
     public function messages(): array
     {
         return [

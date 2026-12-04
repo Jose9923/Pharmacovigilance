@@ -6,8 +6,14 @@ use App\Models\Customer;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
 
+/**
+ * Comprueba los límites de acceso de administradores, operadores y clientes.
+ */
 class RoleAccessTest extends RoleTestCase
 {
+    /**
+     * Comprueba las operaciones de administración sobre usuarios, clientes y alertas.
+     */
     public function test_admin_can_manage_users_customers_and_alerts(): void
     {
         $admin = $this->staff('administrador');
@@ -35,7 +41,7 @@ class RoleAccessTest extends RoleTestCase
         $account->assertJsonPath('data.role', 'cliente');
         $account->assertJsonPath('data.customer_id', $customerId);
 
-        $this->deleteJson('/api/customers/'.$customerId)->assertOk();
+        $this->deleteJson('/api/customers/' . $customerId)->assertOk();
         $this->assertDatabaseHas('users', ['username' => 'comprador', 'customer_id' => null]);
 
         $alert = $this->postJson('/api/alerts');
@@ -47,6 +53,9 @@ class RoleAccessTest extends RoleTestCase
         $send->assertJsonValidationErrors('order_ids');
     }
 
+    /**
+     * Verifica que asignar permisos internos al rol cliente en la base de datos no habilita esas operaciones.
+     */
     public function test_customers_cannot_use_staff_permissions_stored_in_the_database(): void
     {
         $customer = User::create(['username' => 'comprador', 'password' => self::PASSWORD]);
@@ -75,10 +84,10 @@ class RoleAccessTest extends RoleTestCase
             'permissions',
         ];
         foreach ($staffPaths as $path) {
-            $this->getJson('/api/'.$path)->assertForbidden();
+            $this->getJson('/api/' . $path)->assertForbidden();
         }
 
-        $this->patchJson('/api/users/'.$customer->id, ['role' => 'administrador'])->assertForbidden();
+        $this->patchJson('/api/users/' . $customer->id, ['role' => 'administrador'])->assertForbidden();
         $this->postJson('/api/customers')->assertForbidden();
         $this->postJson('/api/orders')->assertForbidden();
         $this->patchJson('/api/orders/999')->assertForbidden();
@@ -89,6 +98,9 @@ class RoleAccessTest extends RoleTestCase
         $this->assertDatabaseHas('users', ['id' => $customer->id, 'role_id' => $customerRoleId]);
     }
 
+    /**
+     * Comprueba que la autenticación se exige antes de validar los datos de una petición.
+     */
     public function test_guest_is_rejected_before_payload_validation(): void
     {
         $response = $this->postJson('/api/alerts/send');
@@ -98,6 +110,9 @@ class RoleAccessTest extends RoleTestCase
         $response->assertJsonPath('code', 401);
     }
 
+    /**
+     * Comprueba que la cuenta de tipo cliente debe apuntar a un cliente existente.
+     */
     public function test_customer_accounts_require_an_existing_customer(): void
     {
         $admin = $this->staff('administrador');
@@ -124,7 +139,7 @@ class RoleAccessTest extends RoleTestCase
         $created->assertCreated();
         $created->assertJsonPath('data.customer_id', $first->id);
         $accountId = $created->json('data.id');
-        $url = '/api/users/'.$accountId;
+        $url = '/api/users/' . $accountId;
 
         $unlink = $this->patchJson($url, ['customer_id' => null]);
         $unlink->assertUnprocessable();
@@ -140,6 +155,9 @@ class RoleAccessTest extends RoleTestCase
         $restore->assertJsonValidationErrors('customer_id');
     }
 
+    /**
+     * Verifica que cambiar el cliente asociado cambia las compras visibles con el mismo token.
+     */
     public function test_reassigning_a_customer_updates_access_on_the_same_token(): void
     {
         $admin = $this->staff('administrador');
@@ -156,19 +174,22 @@ class RoleAccessTest extends RoleTestCase
         $customerToken = $this->tokenFor($account);
 
         $this->useToken($customerToken);
-        $this->getJson('/api/orders/'.$original->id)->assertOk();
-        $this->getJson('/api/orders/'.$other->id)->assertNotFound();
+        $this->getJson('/api/orders/' . $original->id)->assertOk();
+        $this->getJson('/api/orders/' . $other->id)->assertNotFound();
 
         $this->useToken($this->tokenFor($admin));
-        $response = $this->patchJson('/api/users/'.$account->id, ['customer_id' => $second->id]);
+        $response = $this->patchJson('/api/users/' . $account->id, ['customer_id' => $second->id]);
         $response->assertOk();
         $response->assertJsonPath('data.customer_id', $second->id);
 
         $this->useToken($customerToken);
-        $this->getJson('/api/orders/'.$original->id)->assertNotFound();
-        $this->getJson('/api/orders/'.$other->id)->assertOk();
+        $this->getJson('/api/orders/' . $original->id)->assertNotFound();
+        $this->getJson('/api/orders/' . $other->id)->assertOk();
     }
 
+    /**
+     * Comprueba que un operador puede registrar una compra y solicitar la alerta correspondiente.
+     */
     public function test_operator_can_record_purchases_and_send_alerts(): void
     {
         $operator = $this->staff('operador');
@@ -194,7 +215,7 @@ class RoleAccessTest extends RoleTestCase
 
         $line = $this->postJson('/api/order-items', ['order_id' => $orderId, 'medication_id' => $medicationId]);
         $line->assertCreated();
-        $details = $this->getJson('/api/orders/'.$orderId);
+        $details = $this->getJson('/api/orders/' . $orderId);
         $details->assertOk();
         $details->assertJsonPath('data.medications.0.id', $medicationId);
         $details->assertJsonPath('data.medications.1.pivot.id', $line->json('data.id'));
@@ -208,11 +229,14 @@ class RoleAccessTest extends RoleTestCase
         $this->assertDatabaseHas('jobs', ['queue' => 'email-alerts']);
         $this->assertDatabaseCount('alerts', 0);
 
-        $this->deleteJson('/api/orders/'.$orderId)->assertForbidden();
+        $this->deleteJson('/api/orders/' . $orderId)->assertForbidden();
         $this->postJson('/api/alerts')->assertForbidden();
         $this->getJson('/api/users')->assertForbidden();
     }
 
+    /**
+     * Verifica que un cambio de rol surte efecto con el token vigente y después de renovarlo.
+     */
     public function test_role_changes_apply_to_issued_and_refreshed_tokens(): void
     {
         $admin = $this->staff('administrador');
@@ -220,7 +244,7 @@ class RoleAccessTest extends RoleTestCase
         $customer = Customer::create(['name' => 'Comprador', 'email' => 'comprador@example.test']);
         $adminToken = $this->tokenFor($admin);
         $accountToken = $this->tokenFor($account);
-        $url = '/api/users/'.$account->id;
+        $url = '/api/users/' . $account->id;
 
         $this->useToken($accountToken);
         $before = $this->getJson('/api/users');
@@ -247,6 +271,9 @@ class RoleAccessTest extends RoleTestCase
         $after->assertJsonPath('code', 403);
     }
 
+    /**
+     * Comprueba que delegar la gestión de usuarios mantiene protegidas las cuentas administradoras.
+     */
     public function test_delegated_user_management_protects_admin_accounts(): void
     {
         $admin = $this->staff('administrador');
@@ -262,7 +289,7 @@ class RoleAccessTest extends RoleTestCase
         ]);
         $account->assertCreated();
         $accountId = $account->json('data.id');
-        $url = '/api/users/'.$accountId;
+        $url = '/api/users/' . $accountId;
         $this->patchJson($url, ['username' => 'lector-editado'])->assertOk();
 
         $this->postJson('/api/users', [
@@ -271,8 +298,8 @@ class RoleAccessTest extends RoleTestCase
             'role' => 'administrador',
         ])->assertForbidden();
         $this->patchJson($url, ['role' => 'administrador'])->assertForbidden();
-        $this->patchJson('/api/users/'.$admin->id, ['password' => 'otra-clave-de-prueba'])->assertForbidden();
-        $this->deleteJson('/api/users/'.$admin->id)->assertForbidden();
+        $this->patchJson('/api/users/' . $admin->id, ['password' => 'otra-clave-de-prueba'])->assertForbidden();
+        $this->deleteJson('/api/users/' . $admin->id)->assertForbidden();
 
         $this->assertDatabaseMissing('users', ['username' => 'nuevo-admin']);
         $this->assertSame('operador', User::findOrFail($accountId)->role);

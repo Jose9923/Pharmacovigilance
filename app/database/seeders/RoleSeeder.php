@@ -6,10 +6,16 @@ use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\DB;
 use Throwable;
 
+/**
+ * Roles de la plataforma y permisos iniciales de cada perfil.
+ */
 class RoleSeeder extends Seeder
 {
     public const NAMES = [1 => 'cliente', 2 => 'operador', 3 => 'administrador'];
 
+    /**
+     * Crea los tres roles y guarda sus asignaciones de permisos en una transacción.
+     */
     public function run(): void
     {
         $grants = [

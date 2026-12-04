@@ -1,11 +1,17 @@
 <?php
 
+/**
+ * Historial de envíos de alertas por canal, pedido y medicamento.
+ */
+
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\Schema;
 
-return new class extends Migration
-{
+return new class () extends Migration {
+    /**
+     * Crea el historial con el usuario responsable y una restricción que evita repetir la misma entrega.
+     */
     public function up(): void
     {
         Schema::create('alerts', function (Blueprint $table) {
@@ -39,6 +45,9 @@ return new class extends Migration
         });
     }
 
+    /**
+     * Elimina la tabla que guarda el historial de envíos.
+     */
     public function down(): void
     {
         Schema::dropIfExists('alerts');

@@ -14,8 +14,18 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Throwable;
 
+/**
+ * Gestiona cuentas de usuario y la emisión y renovación de tokens JWT.
+ */
 class UserController extends Controller
 {
+    /**
+     * Lista los clientes disponibles para vincular una cuenta.
+     *
+     * @param CustomerService $customerService Servicio del catálogo de clientes.
+     *
+     * @return JsonResponse Identificadores y nombres de clientes ordenados por nombre.
+     */
     public function customerOptions(CustomerService $customerService): JsonResponse
     {
         try {
@@ -25,6 +35,14 @@ class UserController extends Controller
         }
     }
 
+    /**
+     * Lista todas las cuentas de usuario o la página solicitada.
+     *
+     * @param CatalogIndexRequest $request     Página y tamaño de página opcionales.
+     * @param UserService         $userService Servicio de cuentas y autenticación.
+     *
+     * @return JsonResponse Catálogo completo o página de usuarios.
+     */
     public function index(CatalogIndexRequest $request, UserService $userService): JsonResponse
     {
         try {
@@ -38,6 +56,14 @@ class UserController extends Controller
         }
     }
 
+    /**
+     * Crea una cuenta con el rol y el cliente que puede asignar el usuario autenticado.
+     *
+     * @param UserRequest $request     Credenciales y datos de la cuenta.
+     * @param UserService $userService Servicio de cuentas y autenticación.
+     *
+     * @return JsonResponse Cuenta creada con estado HTTP 201.
+     */
     public function store(UserRequest $request, UserService $userService): JsonResponse
     {
         try {
@@ -49,6 +75,14 @@ class UserController extends Controller
         }
     }
 
+    /**
+     * Consulta la cuenta identificada en la ruta.
+     *
+     * @param ResourceIdRequest $request     Identificador validado en la URL.
+     * @param UserService       $userService Servicio de cuentas y autenticación.
+     *
+     * @return JsonResponse Datos de la cuenta solicitada.
+     */
     public function show(ResourceIdRequest $request, UserService $userService): JsonResponse
     {
         try {
@@ -60,16 +94,46 @@ class UserController extends Controller
         }
     }
 
+    /**
+     * Actualiza la cuenta mediante PUT con las credenciales validadas.
+     *
+     * @param ResourceIdRequest $resource    Identificador validado en la URL.
+     * @param UserRequest       $request     Credenciales y datos de la cuenta.
+     * @param UserService       $userService Servicio de cuentas y autenticación.
+     *
+     * @return JsonResponse Cuenta actualizada.
+     */
     public function update(ResourceIdRequest $resource, UserRequest $request, UserService $userService): JsonResponse
     {
         return $this->updateUser((int) $resource->validated('id'), $request, $userService);
     }
 
-    public function patch(ResourceIdRequest $resource, PatchUserRequest $request, UserService $userService): JsonResponse
-    {
+    /**
+     * Modifica los campos de la cuenta incluidos en el PATCH.
+     *
+     * @param ResourceIdRequest $resource    Identificador validado en la URL.
+     * @param PatchUserRequest  $request     Campos de la cuenta incluidos en la petición.
+     * @param UserService       $userService Servicio de cuentas y autenticación.
+     *
+     * @return JsonResponse Cuenta con los cambios aplicados.
+     */
+    public function patch(
+        ResourceIdRequest $resource,
+        PatchUserRequest $request,
+        UserService $userService,
+    ): JsonResponse {
         return $this->updateUser((int) $resource->validated('id'), $request, $userService);
     }
 
+    /**
+     * Aplica los cambios de la cuenta según las facultades del usuario autenticado.
+     *
+     * @param int                          $id          Identificador de la cuenta.
+     * @param UserRequest|PatchUserRequest $request     Datos validados de la cuenta y usuario autenticado.
+     * @param UserService                  $userService Servicio de cuentas y autenticación.
+     *
+     * @return JsonResponse Cuenta actualizada o error de la operación.
+     */
     private function updateUser(int $id, UserRequest|PatchUserRequest $request, UserService $userService): JsonResponse
     {
         try {
@@ -81,6 +145,14 @@ class UserController extends Controller
         }
     }
 
+    /**
+     * Elimina la cuenta si el usuario autenticado está autorizado a gestionarla.
+     *
+     * @param ResourceIdRequest $request     Identificador validado en la URL.
+     * @param UserService       $userService Servicio de cuentas y autenticación.
+     *
+     * @return JsonResponse Confirmación de la eliminación.
+     */
     public function destroy(ResourceIdRequest $request, UserService $userService): JsonResponse
     {
         try {
@@ -92,6 +164,14 @@ class UserController extends Controller
         }
     }
 
+    /**
+     * Autentica las credenciales y emite un token JWT de acceso.
+     *
+     * @param LoginRequest $request     Credenciales validadas del usuario.
+     * @param UserService  $userService Servicio de cuentas y autenticación.
+     *
+     * @return JsonResponse Token de acceso y datos de sesión con caché deshabilitada.
+     */
     public function login(LoginRequest $request, UserService $userService): JsonResponse
     {
         try {
@@ -104,6 +184,14 @@ class UserController extends Controller
         }
     }
 
+    /**
+     * Renueva el token JWT recibido en la cabecera de autorización.
+     *
+     * @param Request     $request     Petición con el token Bearer que se desea renovar.
+     * @param UserService $userService Servicio de cuentas y autenticación.
+     *
+     * @return JsonResponse Nuevo token y datos de sesión con caché deshabilitada.
+     */
     public function refresh(Request $request, UserService $userService): JsonResponse
     {
         try {

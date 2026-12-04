@@ -1,11 +1,17 @@
 <?php
 
+/**
+ * Tablas de cuentas de acceso y sesiones de la aplicación.
+ */
+
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\Schema;
 
-return new class extends Migration
-{
+return new class () extends Migration {
+    /**
+     * Crea las cuentas con rol y cliente opcional, además del almacenamiento de sesiones.
+     */
     public function up(): void
     {
         Schema::create('users', function (Blueprint $table) {
@@ -28,6 +34,9 @@ return new class extends Migration
         });
     }
 
+    /**
+     * Elimina las sesiones y las cuentas de acceso.
+     */
     public function down(): void
     {
         Schema::dropIfExists('sessions');

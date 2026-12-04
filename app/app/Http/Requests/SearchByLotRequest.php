@@ -6,13 +6,26 @@ use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Support\Carbon;
 use Illuminate\Validation\Rule;
 
+/**
+ * Valida la búsqueda de medicamentos por lote y fechas de compra.
+ */
 class SearchByLotRequest extends FormRequest
 {
+    /**
+     * Permite que Laravel valide la búsqueda por lote.
+     *
+     * @return bool
+     */
     public function authorize(): bool
     {
         return true;
     }
 
+    /**
+     * Acepta un lote o una lista de lotes distintos y comprueba el orden de las fechas.
+     *
+     * @return array<string, list<string|object>>
+     */
     public function rules(): array
     {
         $startDate = $this->input('start_date');
@@ -34,6 +47,11 @@ class SearchByLotRequest extends FormRequest
         ];
     }
 
+    /**
+     * Define los mensajes de validación para la búsqueda por lote.
+     *
+     * @return array<string, string>
+     */
     public function messages(): array
     {
         return [

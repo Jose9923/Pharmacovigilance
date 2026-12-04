@@ -5,8 +5,14 @@ namespace Tests\Feature\Roles;
 use App\Models\Customer;
 use App\Models\User;
 
+/**
+ * Comprueba quién puede cambiar los permisos de un rol y cuándo se aplican.
+ */
 class RolePermissionsTest extends RoleTestCase
 {
+    /**
+     * Verifica que un administrador puede consultar el catálogo y reemplazar los permisos asignados.
+     */
     public function test_admin_can_view_the_catalog_and_replace_permissions(): void
     {
         $admin = $this->staff('administrador');
@@ -29,6 +35,9 @@ class RolePermissionsTest extends RoleTestCase
         $this->putJson('/api/roles/administrador/permissions', ['permissions' => self::ADMIN_PERMISSIONS])->assertOk();
     }
 
+    /**
+     * Comprueba que invitados y operadores tienen restringida la gestión de permisos.
+     */
     public function test_guests_and_operators_cannot_manage_role_permissions(): void
     {
         $this->getJson('/api/roles')->assertUnauthorized();
@@ -46,6 +55,9 @@ class RolePermissionsTest extends RoleTestCase
         $this->putJson('/api/roles/operador/permissions', ['permissions' => []])->assertForbidden();
     }
 
+    /**
+     * Comprueba que un reemplazo inválido conserva las asignaciones anteriores.
+     */
     public function test_invalid_replacements_preserve_existing_permissions(): void
     {
         $admin = $this->staff('administrador');
@@ -72,6 +84,9 @@ class RolePermissionsTest extends RoleTestCase
         $this->putJson('/api/roles/inexistente/permissions', ['permissions' => ['operations.read']])->assertNotFound();
     }
 
+    /**
+     * Verifica que el acceso a compras propias y los permisos del personal se reservan a sus respectivos roles.
+     */
     public function test_customer_permissions_cannot_be_exchanged_for_staff_permissions(): void
     {
         $admin = $this->staff('administrador');
@@ -86,6 +101,9 @@ class RolePermissionsTest extends RoleTestCase
         $operator->assertJsonValidationErrors('permissions');
     }
 
+    /**
+     * Comprueba que retirar y restituir el permiso de compras propias afecta al mismo token.
+     */
     public function test_own_orders_access_can_be_revoked_and_restored_on_the_same_token(): void
     {
         $admin = $this->staff('administrador');
@@ -106,21 +124,24 @@ class RolePermissionsTest extends RoleTestCase
         $this->useToken($accountToken);
         $this->getJson('/api/orders')->assertForbidden();
         $this->getJson('/api/orders/export')->assertForbidden();
-        $this->getJson('/api/orders/'.$order->id)->assertForbidden();
+        $this->getJson('/api/orders/' . $order->id)->assertForbidden();
 
         $this->useToken($adminToken);
         $this->putJson('/api/roles/cliente/permissions', ['permissions' => ['orders.own.read']])->assertOk();
 
         $this->useToken($accountToken);
-        $this->getJson('/api/orders/'.$order->id)->assertOk();
+        $this->getJson('/api/orders/' . $order->id)->assertOk();
     }
 
+    /**
+     * Verifica que los cambios de permisos se aplican a los tokens existentes y renovados.
+     */
     public function test_permission_changes_apply_to_existing_and_refreshed_tokens(): void
     {
         $admin = $this->staff('administrador');
         $operator = $this->staff('operador');
         $customer = Customer::create(['name' => 'Cliente', 'email' => 'cliente@example.test']);
-        $customerUrl = '/api/customers/'.$customer->id;
+        $customerUrl = '/api/customers/' . $customer->id;
         $permissionsUrl = '/api/roles/operador/permissions';
         $adminToken = $this->tokenFor($admin);
         $operatorToken = $this->tokenFor($operator);

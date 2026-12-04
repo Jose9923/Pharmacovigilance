@@ -6,13 +6,26 @@ use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Support\Carbon;
 use Illuminate\Validation\Rule;
 
+/**
+ * Valida los filtros que admite la bandeja de pedidos.
+ */
 class OrderIndexRequest extends FormRequest
 {
+    /**
+     * Permite que Laravel valide los filtros de pedidos.
+     *
+     * @return bool
+     */
     public function authorize(): bool
     {
         return true;
     }
 
+    /**
+     * Comprueba la página, el estado de la alerta, los lotes y el intervalo de compra.
+     *
+     * @return array<string, list<string|object>>
+     */
     public function rules(): array
     {
         $startDate = $this->input('start_date');
@@ -45,6 +58,11 @@ class OrderIndexRequest extends FormRequest
         ];
     }
 
+    /**
+     * Define los mensajes de validación para los filtros de pedidos.
+     *
+     * @return array<string, string>
+     */
     public function messages(): array
     {
         return [

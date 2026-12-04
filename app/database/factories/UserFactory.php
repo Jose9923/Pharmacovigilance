@@ -8,19 +8,21 @@ use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Str;
 
 /**
+ * Genera atributos de usuario para las pruebas que utilizan una fábrica.
+ *
  * @extends Factory<User>
  */
 class UserFactory extends Factory
 {
     /**
-     * The current password being used by the factory.
+     * Hash de la contraseña que comparten los usuarios creados por esta fábrica.
      */
     protected static ?string $password;
 
     /**
-     * Define the model's default state.
+     * Genera datos de identidad y reutiliza el hash de la contraseña entre usuarios de prueba.
      *
-     * @return array<string, mixed>
+     * @return array<string, mixed> Atributos que utilizará la fábrica.
      */
     public function definition(): array
     {
@@ -34,7 +36,9 @@ class UserFactory extends Factory
     }
 
     /**
-     * Indicate that the model's email address should be unverified.
+     * Devuelve la fábrica con la fecha de verificación de correo vacía.
+     *
+     * @return static Fábrica con el correo pendiente de verificación.
      */
     public function unverified(): static
     {

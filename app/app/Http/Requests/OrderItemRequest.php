@@ -4,13 +4,26 @@ namespace App\Http\Requests;
 
 use Illuminate\Foundation\Http\FormRequest;
 
+/**
+ * Valida la relación entre un pedido y el medicamento de una de sus líneas.
+ */
 class OrderItemRequest extends FormRequest
 {
+    /**
+     * Permite que Laravel valide la línea del pedido.
+     *
+     * @return bool
+     */
     public function authorize(): bool
     {
         return true;
     }
 
+    /**
+     * Exige que existan tanto el pedido como el medicamento indicados.
+     *
+     * @return array<string, list<string>>
+     */
     public function rules(): array
     {
         return [
@@ -19,6 +32,11 @@ class OrderItemRequest extends FormRequest
         ];
     }
 
+    /**
+     * Define los mensajes de validación para la línea del pedido.
+     *
+     * @return array<string, string>
+     */
     public function messages(): array
     {
         return [

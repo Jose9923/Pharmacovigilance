@@ -12,8 +12,19 @@ use App\Services\MedicationService;
 use Illuminate\Http\JsonResponse;
 use Throwable;
 
+/**
+ * Expone el catálogo de medicamentos y la búsqueda por lote.
+ */
 class MedicationController extends Controller
 {
+    /**
+     * Lista todos los medicamentos o la página solicitada.
+     *
+     * @param CatalogIndexRequest $request           Página y tamaño de página opcionales.
+     * @param MedicationService   $medicationService Servicio del catálogo de medicamentos.
+     *
+     * @return JsonResponse Catálogo completo o página de medicamentos.
+     */
     public function index(CatalogIndexRequest $request, MedicationService $medicationService): JsonResponse
     {
         try {
@@ -27,6 +38,14 @@ class MedicationController extends Controller
         }
     }
 
+    /**
+     * Registra un medicamento y su lote.
+     *
+     * @param MedicationRequest $request           Nombre y lote validados del medicamento.
+     * @param MedicationService $medicationService Servicio del catálogo de medicamentos.
+     *
+     * @return JsonResponse Medicamento creado con estado HTTP 201.
+     */
     public function store(MedicationRequest $request, MedicationService $medicationService): JsonResponse
     {
         try {
@@ -38,6 +57,14 @@ class MedicationController extends Controller
         }
     }
 
+    /**
+     * Consulta la ficha de un medicamento del catálogo.
+     *
+     * @param ResourceIdRequest $request           Identificador validado en la URL.
+     * @param MedicationService $medicationService Servicio del catálogo de medicamentos.
+     *
+     * @return JsonResponse Medicamento solicitado.
+     */
     public function show(ResourceIdRequest $request, MedicationService $medicationService): JsonResponse
     {
         try {
@@ -49,16 +76,49 @@ class MedicationController extends Controller
         }
     }
 
-    public function update(ResourceIdRequest $resource, MedicationRequest $request, MedicationService $medicationService): JsonResponse
-    {
+    /**
+     * Actualiza el nombre y el lote del medicamento mediante PUT.
+     *
+     * @param ResourceIdRequest $resource          Identificador validado en la URL.
+     * @param MedicationRequest $request           Nombre y lote validados del medicamento.
+     * @param MedicationService $medicationService Servicio del catálogo de medicamentos.
+     *
+     * @return JsonResponse Medicamento actualizado.
+     */
+    public function update(
+        ResourceIdRequest $resource,
+        MedicationRequest $request,
+        MedicationService $medicationService,
+    ): JsonResponse {
         return $this->updateMedication((int) $resource->validated('id'), $request->validated(), $medicationService);
     }
 
-    public function patch(ResourceIdRequest $resource, PatchMedicationRequest $request, MedicationService $medicationService): JsonResponse
-    {
+    /**
+     * Modifica los datos del medicamento incluidos en el PATCH.
+     *
+     * @param ResourceIdRequest      $resource          Identificador validado en la URL.
+     * @param PatchMedicationRequest $request           Cambios validados del medicamento.
+     * @param MedicationService      $medicationService Servicio del catálogo de medicamentos.
+     *
+     * @return JsonResponse Medicamento con los cambios aplicados.
+     */
+    public function patch(
+        ResourceIdRequest $resource,
+        PatchMedicationRequest $request,
+        MedicationService $medicationService,
+    ): JsonResponse {
         return $this->updateMedication((int) $resource->validated('id'), $request->validated(), $medicationService);
     }
 
+    /**
+     * Guarda los cambios validados del medicamento para PUT o PATCH.
+     *
+     * @param int                  $id                Identificador del medicamento.
+     * @param array<string, mixed> $data              Campos validados del medicamento.
+     * @param MedicationService    $medicationService Servicio del catálogo de medicamentos.
+     *
+     * @return JsonResponse Ficha del medicamento o error de la operación.
+     */
     private function updateMedication(int $id, array $data, MedicationService $medicationService): JsonResponse
     {
         try {
@@ -70,6 +130,14 @@ class MedicationController extends Controller
         }
     }
 
+    /**
+     * Elimina el medicamento identificado en la ruta.
+     *
+     * @param ResourceIdRequest $request           Identificador validado en la URL.
+     * @param MedicationService $medicationService Servicio del catálogo de medicamentos.
+     *
+     * @return JsonResponse Confirmación de la eliminación.
+     */
     public function destroy(ResourceIdRequest $request, MedicationService $medicationService): JsonResponse
     {
         try {
@@ -81,6 +149,14 @@ class MedicationController extends Controller
         }
     }
 
+    /**
+     * Busca medicamentos de los lotes seleccionados con pedidos en el intervalo de compra.
+     *
+     * @param SearchByLotRequest $request           Lotes e intervalo de fechas de compra.
+     * @param MedicationService  $medicationService Servicio del catálogo de medicamentos.
+     *
+     * @return JsonResponse Medicamentos vendidos que cumplen los filtros.
+     */
     public function search(SearchByLotRequest $request, MedicationService $medicationService): JsonResponse
     {
         try {

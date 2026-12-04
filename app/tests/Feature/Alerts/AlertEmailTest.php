@@ -8,8 +8,14 @@ use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Mail;
 use PHPUnit\Framework\Attributes\DataProvider;
 
+/**
+ * Comprueba la validación y el contenido de los correos de farmacovigilancia.
+ */
 class AlertEmailTest extends AlertTestCase
 {
+    /**
+     * Verifica que personalizar el asunto conserva el aviso de lote y el mensaje de la farmacia.
+     */
     public function test_a_custom_email_subject_keeps_the_lot_guidance_and_pharmacy_message(): void
     {
         $subject = 'Notice <2026> & details';
@@ -31,7 +37,7 @@ class AlertEmailTest extends AlertTestCase
         $html = $email->getHtmlBody();
         $text = $email->getTextBody();
         $this->assertSame($subject, $email->getSubject());
-        $this->assertStringContainsString('Your pharmacy has issued a safety alert for lot '.$lot, $text);
+        $this->assertStringContainsString('Your pharmacy has issued a safety alert for lot ' . $lot, $text);
 
         foreach ([$this->customer->name, $this->medication->name, $lot] as $field) {
             $this->assertStringContainsString(e($field), $html);
@@ -45,6 +51,13 @@ class AlertEmailTest extends AlertTestCase
         $this->assertStringContainsString(self::EMAIL_MESSAGE, $html);
     }
 
+    /**
+     * Comprueba que un correo sin mensaje impide enviar por cualquiera de los canales solicitados.
+     *
+     * @param array<string, mixed> $fields Campos de la petición que deja el correo sin mensaje válido.
+     *
+     * @return void
+     */
     #[DataProvider('emptyEmailMessages')]
     public function test_missing_email_text_prevents_delivery_on_all_requested_channels(array $fields): void
     {
@@ -61,6 +74,11 @@ class AlertEmailTest extends AlertTestCase
         $this->assertDatabaseCount('jobs', 0);
     }
 
+    /**
+     * Proporciona peticiones con el cuerpo omitido, vacío o compuesto solo por espacios.
+     *
+     * @return array<string, array{array<string, mixed>}> Campos de cada petición sin mensaje válido.
+     */
     public static function emptyEmailMessages(): array
     {
         return [
@@ -70,6 +88,9 @@ class AlertEmailTest extends AlertTestCase
         ];
     }
 
+    /**
+     * Comprueba que el mensaje multilínea se trata como texto y usa el asunto predeterminado.
+     */
     public function test_custom_multiline_body_is_plain_text_and_keeps_the_default_subject(): void
     {
         $body = "Consulte <indicaciones> & horarios.\nLlame a la farmacia.";
@@ -91,7 +112,10 @@ class AlertEmailTest extends AlertTestCase
         $this->assertSame('Medication safety alert', $email->getSubject());
         $this->assertStringContainsString($body, $text);
         $this->assertStringContainsString('Message from your pharmacy', $html);
-        $this->assertMatchesRegularExpression('/Consulte &lt;indicaciones&gt; &amp; horarios\.<br\s*\/?>\s*Llame a la farmacia\./', $html);
+        $this->assertMatchesRegularExpression(
+            '/Consulte &lt;indicaciones&gt; &amp; horarios\.<br\s*\/?>\s*Llame a la farmacia\./',
+            $html
+        );
         $this->assertStringNotContainsString('<indicaciones>', $html);
 
         foreach ([$text, $html] as $version) {
@@ -103,6 +127,9 @@ class AlertEmailTest extends AlertTestCase
         }
     }
 
+    /**
+     * Comprueba que la plantilla genérica conserva el asunto y el cuerpo proporcionados.
+     */
     public function test_generic_mail_still_renders_arbitrary_subject_and_body(): void
     {
         $subject = 'Office <hours>';
@@ -126,11 +153,18 @@ class AlertEmailTest extends AlertTestCase
         $this->assertStringNotContainsString('Medications in this lot', $html);
     }
 
+    /**
+     * Verifica que incluir un salto de línea en el asunto interrumpe el envío.
+     *
+     * @param string $lineBreak Separador de línea que se inserta en el asunto.
+     *
+     * @return void
+     */
     #[DataProvider('subjectLineBreaks')]
     public function test_a_line_break_in_the_subject_prevents_delivery(string $lineBreak): void
     {
         $orderId = $this->createOrder();
-        $subject = 'Aviso'.$lineBreak.'Segunda línea';
+        $subject = 'Aviso' . $lineBreak . 'Segunda línea';
 
         $response = $this->postJson('/api/alerts/send', [
             'lot' => self::LOT,
@@ -145,6 +179,11 @@ class AlertEmailTest extends AlertTestCase
         $this->assertDatabaseCount('alerts', 0);
     }
 
+    /**
+     * Proporciona los separadores de línea que la aplicación debe rechazar en el asunto.
+     *
+     * @return array<string, array{string}> Secuencias de control probadas en el asunto.
+     */
     public static function subjectLineBreaks(): array
     {
         return [

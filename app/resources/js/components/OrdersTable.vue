@@ -41,6 +41,7 @@ function channelSummary(order) {
             <thead>
                 <tr>
                     <th v-if="canAlert" scope="col" class="selection-column">Select</th>
+                    <th scope="col" class="order-number-column">Order #</th>
                     <th scope="col">Customer</th>
                     <th scope="col" class="column-date">Purchase date (UTC)</th>
                     <th scope="col">Alert status</th>
@@ -48,14 +49,15 @@ function channelSummary(order) {
                 </tr>
             </thead>
             <tbody>
-                <tr v-for="(order, index) in orders" :key="order.id">
+                <tr v-for="order in orders" :key="order.id">
                     <td v-if="canAlert" data-label="Select">
                         <label class="row-selection">
                             <input type="checkbox" :checked="selectedIds.has(order.id)"
-                                :aria-label="`Select order for ${order.customer.name}, ${dateFormat.format(new Date(order.purchase_date))} at ${timeFormat.format(new Date(order.purchase_date))} UTC, row ${index + 1}`"
+                                :aria-label="`Select order #${order.id} for ${order.customer.name}`"
                                 @change="$emit('select-orders', [order], $event.target.checked)">
                         </label>
                     </td>
+                    <td data-label="Order #">{{ order.id }}</td>
                     <td data-label="Customer">
                         <div>
                             <span class="buyer-name">{{ order.customer.name }}</span>
@@ -99,6 +101,7 @@ function channelSummary(order) {
 .row-selection { display: inline-flex; align-items: center; min-width: 32px; min-height: 32px; justify-content: center; justify-self: center; }
 .row-selection input { width: 18px; height: 18px; margin: 0; accent-color: var(--teal); }
 .selection-column { width: 1%; }
+.order-number-column { width: 1%; white-space: nowrap; }
 .buyer-name, .buyer-email { display: block; overflow-wrap: anywhere; }
 .buyer-name { font-weight: 600; }
 .buyer-email, .channel-summary { display: block; color: var(--muted); font-size: .83rem; }

@@ -23,15 +23,37 @@ Si ya estás dentro del contenedor `app`, el comando para reiniciar la demostrac
 
 Para ver los correos, abre tu sandbox de Mailtrap y copia sus credenciales SMTP en `MAIL_USERNAME` y `MAIL_PASSWORD` del `.env` local. La plantilla ya usa `MAIL_MAILER=smtp`, `MAIL_HOST=sandbox.smtp.mailtrap.io` y `MAIL_PORT=2525`. Si cambias la configuración, ejecuta `docker compose exec app php artisan config:clear`. Los mensajes de esta demo quedan en el sandbox.
 
+## Probar el correo con la tarea programada
+
+Con los datos de ejemplo recién cargados, el pedido **#4** de **Luis Antonio** está pendiente, contiene el lote `951357` y tiene únicamente correo. Sirve para probar el flujo completo sin configurar Twilio.
+
+1. Desde `app/`, ejecuta `docker compose ps scheduler` y comprueba que el servicio esté en ejecución. Si está detenido, levántalo con `docker compose up -d scheduler`. Con `docker compose exec app php artisan schedule:list` verás `alerts:process-emails` programado cada minuto.
+2. Abre [el login](http://localhost:8083/pharmacovigilance/login) con `operador` y contraseña `password`. En **Orders**, selecciona `951357` en **Lot numbers**, deja las fechas vacías y pulsa **Search**.
+3. En la fila del pedido **#4**, pulsa la campana **Send alert**. Escribe un texto en **Email message (required)** y pulsa el botón de envío **Send email**. El modal mostrará **Email: 1 queued.** En ese momento Laravel ha guardado el trabajo en la cola `email-alerts` de la tabla `jobs`.
+4. Espera a la siguiente ejecución del minuto. En otra terminal, `docker compose logs --tail=20 scheduler` muestra cuándo se ejecutó el comando. Abre el sandbox de Mailtrap y busca un mensaje para `luis@example.test` con el asunto `Medication safety alert`. Comprueba que incluye tu texto, **Atorvastatina**, el lote `951357` y la indicación de contactar a la farmacia.
+5. Cierra el modal y pulsa **Search** de nuevo. El pedido **#4** debe aparecer como **Sent**. Para este cliente basta el correo. Si pruebas únicamente el correo del pedido **#1** de Jose Luis Vargas, el destinatario de ejemplo es `ana@example.test` y el estado queda en **SMS pending** mientras falte ese canal.
+
+El [Kernel de consola](app/Console/Kernel.php) programa [el comando de correo](app/Console/Commands/ProcessAlertEmails.php). En el log del programador, `DONE` indica que el comando terminó. Cuando SMTP acepta un mensaje, el [job de envío](app/Jobs/SendAlertEmail.php) termina, Laravel retira el trabajo de `jobs` y el envío queda registrado en `alerts`. Puedes comprobar el envío del pedido #4 en phpMyAdmin con esta consulta.
+
+```sql
+SELECT order_id, user_id, customer_id, channel, sent_at
+FROM alerts
+WHERE order_id = 4 AND channel = 'email';
+```
+
+Si el pedido ya figura como **Sent**, elige otro pedido con correo pendiente para repetir la prueba. La API devuelve `already_sent` para compras ya notificadas por ese canal. Ante un fallo de transporte, Laravel hace hasta tres intentos, separados por al menos 60 segundos. Consulta los trabajos que agotaron sus intentos con `docker compose exec app php artisan queue:failed`. Para procesar la cola manualmente desde `/var/www/html`, usa `php artisan alerts:process-emails`.
+
 ## Demostración del lote 951357
 
-Para probarlo en el navegador, abre [Pharmacovigilance](http://localhost:8083/pharmacovigilance/login). Entra con el usuario `operador` y la contraseña de demostración `password`. **Orders** abre con todos los pedidos. Abre **Lot numbers**, escribe parte del lote o del nombre del medicamento y pulsa los lotes que quieras incluir. Cada lote seleccionado tiene una **×** para quitarlo. Pulsa **Search** para ver los pedidos que contienen cualquiera de ellos. Un pedido que contiene dos lotes seleccionados aparece una sola vez. Si dejas las fechas vacías, la búsqueda cubre los últimos 30 días. **Clear filters** vuelve a mostrar todos los pedidos. **Export CSV** descarga los resultados de todas las páginas con los mismos filtros.
+La bandeja **Orders** del personal muestra el número de pedido en **Order #**, el comprador, la fecha de compra y el estado de la alerta. Al abrirla aparecen todos los pedidos. Puedes usar **Search** con el selector de lotes vacío para consultar la bandeja completa o filtrar por estado.
+
+Para buscar por lote, abre **Lot numbers**, escribe parte del lote o del nombre del medicamento y selecciona los lotes que quieras incluir. Cada lote tiene una **×** para quitarlo. Pulsa **Search** para ver los pedidos que contienen cualquiera de ellos. Cada pedido aparece una sola vez. La búsqueda por lote usa los últimos 30 días si dejas las fechas vacías. Para buscar por fechas, selecciona al menos un lote. **Clear filters** vuelve a mostrar todos los pedidos. El botón **CSV** descarga los resultados de todas las páginas con los filtros aplicados.
 
 Para ver qué falta por enviar, elige **Any pending** en **Alert status** y pulsa **Search**. Este filtro reúne todos los pedidos con envíos pendientes. **Email pending** y **SMS pending** permiten buscar lo que falta por cada canal. Al seleccionar lotes, la bandeja muestra el estado de esos lotes. Con el selector vacío, muestra el estado de todo el pedido.
 
 En MySQL, `orders.alert_status_id` referencia a `alert_statuses.id`. Un pedido nuevo empieza en `pending`. Si solo se ha completado el SMS, pasa a `email_pending`. Si ya se completó el correo y falta SMS, pasa a `sms_pending`. Cuando se han notificado todos los medicamentos por los canales disponibles, pasa a `sent`. Para un cliente sin teléfono basta con el correo.
 
-Desde **Orders**, pulsa **Send alert** junto a un pedido para avisar al comprador. Si el cliente tiene teléfono, **Email** y **SMS** ya están seleccionados. Para enviar por correo, escribe el texto en **Email message (required)**. El botón de envío se habilita cuando hay un mensaje. Cada correo lo incluye junto al aviso del medicamento y el lote. Con `TWILIO_TRIAL_MODE=true`, el SMS usa la plantilla de atención al cliente `sms_customer_support`. Si el cliente no tiene teléfono, se envía solo el correo.
+La campana **Send alert** aparece en los pedidos que aún tienen avisos pendientes. Al abrirla para un cliente con teléfono, el modal selecciona **Email** y **SMS**. Puedes elegir los canales antes de confirmar. El correo exige un mensaje. El SMS se solicita a Twilio al pulsar el botón de envío y, con `TWILIO_TRIAL_MODE=true`, usa la plantilla de prueba `sms_customer_support`.
 
 Para alertar a varios compradores, marca los pedidos y pulsa **Alert selected**. La selección se conserva al cambiar de página o de filtro. Elige los lotes en **Lot numbers**. El resumen muestra cuántos pedidos coinciden, cuántos compradores están incluidos y cuántos mensajes corresponden a cada canal. Varias compras del mismo lote por la misma persona se agrupan en un aviso por canal. **Review recipients** permite consultar el detalle de 10 en 10. Al confirmar, el correo queda en cola y el SMS se procesa en ese momento. Pulsa **Search** para actualizar el estado de las órdenes.
 
@@ -43,9 +65,11 @@ Para dar acceso a otro comprador, abre **Users**, crea o edita su cuenta, busca 
 
 La [plantilla Blade](resources/views/layouts/pharmacovigilance.blade.php) carga los recursos de Vite. Las vistas autenticadas se muestran dentro de [AppLayout.vue](resources/js/layouts/AppLayout.vue), que reúne la barra superior, el menú lateral y el pie de página. El menú lateral muestra las secciones permitidas para la cuenta y se despliega con un botón en móvil.
 
-Los [componentes Vue](resources/js/components) comparten los [estilos del módulo](resources/css/app.css). Cada botón usa `BaseButton`. La acción determina su icono y su color, y el título sirve de nombre accesible. Por ejemplo, `<BaseButton action="edit" title="Edit customer" />` muestra el lápiz azul de edición. Las confirmaciones y los detalles usan `BaseDialog`.
+Los [componentes Vue](resources/js/components) comparten los [estilos del módulo](resources/css/app.css). Las acciones de las bandejas usan `BaseButton`. La acción determina su icono y su color, y el título sirve de nombre accesible. Por ejemplo, `<BaseButton action="edit" title="Edit customer" />` muestra el lápiz azul de edición. Las confirmaciones y los detalles usan `BaseDialog`.
 
-Para probar la API desde la terminal, ejecuta los siguientes bloques en la misma sesión Bash con `curl` y `jq`.
+## Probar la API desde la terminal
+
+Ejecuta los siguientes bloques en la misma sesión de Bash en Linux o WSL con `curl` y `jq`.
 
 **1. Iniciar sesión.** Guarda el JWT devuelto en `data.access_token` y úsalo como Bearer en las peticiones siguientes. Para renovarlo, llama a `POST /api/refresh` con ese Bearer y sustituye el token por el nuevo.
 
@@ -99,34 +123,21 @@ payload=$(jq -n --arg lot "$lot" --arg fromDate "$start" --arg toDate "$end" --a
 curl -sS "${auth[@]}" --json "$payload" "$api/alerts/send" | jq
 ```
 
-Con los datos de ejemplo, la API responde con HTTP 202 y dos entradas `queued` en `data.deliveries`, una por cliente. Cuando la tarea procese la cola y SMTP acepte los mensajes, aparecerán dos correos en Mailtrap. Puedes consultar el historial con el siguiente comando.
+Si los tres pedidos aún tienen pendiente el correo, la API responde con HTTP 202 y dos entradas `queued` en `data.deliveries`, una por cliente. Cuando la tarea procese la cola, aparecerán dos correos en Mailtrap y tres registros de correo en el historial, uno por pedido y medicamento. El historial también contiene la alerta de ejemplo de Marta para otro lote.
 
 ```bash
 curl -fsS "${auth[@]}" "$api/alerts" | jq '.data'
 ```
 
-## Cómo se envía un correo en cola
+## Estructura de la base de datos
 
-1. Al pulsar **Send**, Laravel guarda un trabajo `SendAlertEmail` en la tabla `jobs`, dentro de la cola `email-alerts`. El trabajo conserva el usuario que pulsó el botón, el comprador, el lote, los pedidos, el intervalo de compra y el mensaje.
-2. El servicio Docker `scheduler` mantiene activo el programador de Laravel. En `app/Console/Kernel.php` se indica que debe ejecutar `alerts:process-emails` cada minuto. El comando está en `app/Console/Commands/ProcessAlertEmails.php` y procesa los trabajos pendientes de la cola `email-alerts`.
-3. El trabajo comprueba qué compras siguen pendientes, prepara el correo y lo entrega a SMTP. Cuando el proveedor lo acepta, Laravel confirma el registro en `alerts` y actualiza el estado del pedido. Los pedidos ya notificados se omiten.
-4. Si falla el transporte, Laravel puede intentar el trabajo hasta tres veces, con una espera de al menos un minuto entre intentos. Si se agotan, el trabajo queda en `failed_jobs` y el pedido sigue pendiente de correo.
-
-Con la aplicación ya instalada, puedes iniciar el programador, consultar el horario y ver los trabajos que agotaron sus intentos desde `app/`.
-
-```bash
-docker compose up -d scheduler
-docker compose exec app php artisan schedule:list
-docker compose exec app php artisan queue:failed
-```
-
-Si ya estás dentro del contenedor `app` y quieres procesar los correos pendientes en ese momento, ejecuta `php artisan alerts:process-emails`.
+La carpeta `entrega/` contiene el [dump de estructura de MySQL](../entrega/estructura_farmacovigilancia.sql) y el [diagrama entidad-relación](../entrega/Diagrama%20Entidad%20Relacion.pdf). Las migraciones crean las tablas y `DatabaseSeeder` carga los datos de demostración.
 
 ## Decisiones de implementación
 
 - Los Form Requests validan las entradas, los controladores devuelven respuestas JSON, los servicios aplican las reglas de negocio y los repositorios consultan MySQL mediante Eloquent.
 - Las fechas se interpretan en UTC e incluyen ambos extremos. El período por defecto comprende hoy y los 29 días anteriores. Indicar solo `end_date` desplaza esa ventana, e indicar solo `start_date` la extiende desde esa fecha hasta hoy.
-- Los pedidos seleccionados se agrupan por cliente y canal. La base registra cada combinación de pedido, medicamento y canal para que una repetición omita las entregas confirmadas. Las peticiones directas a la API que omiten `channels` utilizan el correo. El SMS requiere Twilio y un teléfono con prefijo internacional.
+- Los avisos se agrupan por cliente, lote y canal. La base registra cada combinación de pedido, medicamento y canal para que una repetición omita las entregas confirmadas. Las peticiones directas a la API que omiten `channels` utilizan el correo. El SMS requiere Twilio y un teléfono con prefijo internacional.
 
 ## Pruebas
 
@@ -134,4 +145,10 @@ Desde `app/`, ejecuta la suite con SQLite en memoria. Cubre el acceso por JWT, l
 
 ```bash
 docker compose exec app composer test
+```
+
+Para comprobar únicamente que el correo entra en la cola, que el comando lo procesa y que repetir el envío conserva un solo aviso por canal, ejecuta esta prueba con transportes simulados.
+
+```bash
+docker compose exec app php artisan test --filter=test_default_email_and_later_sms_each_group_purchases_without_duplicate_deliveries
 ```

@@ -2,7 +2,7 @@
 
 Esta configuración añade PHP-FPM, Composer, Nginx, MySQL y Node a una aplicación Laravel existente. Los correos de prueba se reciben en Mailtrap Sandbox.
 
-Ejecuta los comandos desde `app/`, donde están `artisan`, `composer.json` y `compose.yaml`. Para probar un envío de principio a fin, sigue la [demostración del lote 951357](README.md).
+Ejecuta los comandos desde `app/`, donde están `artisan`, `composer.json` y `compose.yaml`. Para comprobar el envío automático desde la bandeja hasta Mailtrap, sigue la [prueba de correo con la tarea programada](README.md#probar-el-correo-con-la-tarea-programada).
 
 ## 1. Requisitos del computador
 
@@ -150,40 +150,29 @@ El permiso `orders.own.read` es exclusivo del rol `cliente`. Habilita el listado
 Con el permiso `alerts.send`, llama a `POST /api/alerts/send` con el lote y los identificadores que devolvió la búsqueda. Si elegiste un intervalo, incluye los mismos `start_date` y `end_date`. Al omitir `channels` se utiliza el correo. El siguiente ejemplo ilustra el formato:
 
 ```json
-{"lot":"951357","order_ids":[1],"channels":["email","sms"],"subject":"Safety alert for lot 951357","body":"Contact the pharmacy about lot 951357 from your purchase."}
+{"lot":"951357","order_ids":[4],"channels":["email"],"body":"Contact the pharmacy about lot 951357 from your purchase."}
 ```
 
 El campo `body` es obligatorio cuando el envío incluye correo y admite saltos de línea. La plantilla añade el cliente, el lote, los medicamentos y la indicación de contactar a la farmacia. El campo `subject` es opcional y su valor predeterminado es «Medication safety alert».
 
 Para correo, usa `MAIL_MAILER=smtp`, `MAIL_HOST=sandbox.smtp.mailtrap.io` y `MAIL_PORT=2525` en el `.env`. Rellena `MAIL_USERNAME` y `MAIL_PASSWORD` con las credenciales SMTP de tu sandbox. Mailtrap captura allí los mensajes de prueba.
 
-Para SMS, configura `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN` y `TWILIO_FROM`. Con una cuenta de prueba, usa el remitente asignado por Twilio, un destinatario verificado en formato internacional y `TWILIO_TRIAL_MODE=true`. Twilio selecciona el texto de demostración cuando la aplicación envía el identificador literal `sms_customer_support` en el campo `Body`. [Plantillas admitidas por Twilio](https://www.twilio.com/docs/usage/trials/try-out-sms#send-an-sms)
+El pedido **#4** del ejemplo pertenece a Luis Antonio y tiene únicamente correo. Para probar también SMS, elige un pedido cuyo cliente tenga teléfono y envía `"channels":["email","sms"]`. Configura `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN` y `TWILIO_FROM`. Con una cuenta de prueba, usa el remitente asignado por Twilio, un destinatario verificado en formato internacional y `TWILIO_TRIAL_MODE=true`. La aplicación envía el identificador de la plantilla de demostración `sms_customer_support` en el campo `Body`. [Plantillas admitidas por Twilio](https://www.twilio.com/docs/usage/trials/try-out-sms#send-an-sms)
 
 Con una cuenta habilitada para texto personalizado, usa `TWILIO_TRIAL_MODE=false` para enviar el aviso de la farmacia con el número de lote. Después de cambiar el modo, ejecuta `docker compose exec app php artisan config:clear` y recarga la página. El cambio de modo conserva el historial de SMS del pedido.
 
-La respuesta incluye `deliveries` con el cliente, el canal y el resultado. `queued` indica que el correo espera en la cola. El servicio `scheduler` ejecuta `alerts:process-emails` cada minuto según el horario de `app/Console/Kernel.php`. Puedes comprobarlo con `docker compose exec app php artisan schedule:list`. El SMS se procesa durante la petición y devuelve `sent` cuando el proveedor lo acepta. `already_sent` indica que las compras ya tenían registro para ese canal. Un `207` indica un resultado parcial, por ejemplo un correo en cola y un SMS fallido. Tras procesar la cola, consulta `GET /api/alerts` para ver los envíos aceptados. Si el resultado del proveedor es incierto, consulta su historial.
+La respuesta incluye `data.deliveries` con el cliente, el canal y el resultado si la petición tiene éxito. El primer envío del ejemplo devuelve HTTP 202 y `queued`. El servicio `scheduler` mantiene activo `php artisan schedule:work` y ejecuta `alerts:process-emails` cada minuto. Consulta la programación con `docker compose exec app php artisan schedule:list` y sus ejecuciones con `docker compose logs --tail=20 scheduler`. Una vez procesada la cola, comprueba el mensaje en Mailtrap y el registro en `GET /api/alerts`.
+
+El SMS se procesa durante la petición y devuelve `sent` cuando Twilio lo acepta. `already_sent` indica que las compras ya tenían registro para ese canal. Un HTTP 207 indica un resultado parcial, por ejemplo un correo en cola y un SMS fallido.
 
 ## 6. Instalar y compilar el frontend
 
-Si existe `package-lock.json`:
+El repositorio incluye Vue, Vite y `package-lock.json`. Instala las versiones fijadas y compila desde `app/`.
 
 ```bash
-docker compose run --rm node npm ci
+docker compose run --rm --no-deps node npm ci
+docker compose run --rm --no-deps node npm run build
 ```
-
-Si no existe, usar:
-
-```bash
-docker compose run --rm node npm install
-```
-
-Compilar:
-
-```bash
-docker compose run --rm node npm run build
-```
-
-Esto compila el frontend que ya esté configurado. Instalar Vue y su plugin de Vite, si todavía faltan, es un paso del desarrollo de la aplicación. El contenedor Node permite ejecutar esas instalaciones sin Node en el anfitrión.
 
 Si se había usado un servidor Vite y quedó un `public/hot` obsoleto, detener ese servidor y eliminar solo ese archivo generado antes de volver al modo compilado:
 
@@ -211,13 +200,11 @@ Para abrir las tablas en el navegador, ejecuta `docker compose up -d phpmyadmin`
 ```bash
 docker compose up -d
 docker compose ps
-docker compose logs -f app web mysql
-docker compose exec app php artisan make:controller MedicationController
-docker compose run --rm node npm run build
+docker compose logs --tail=20 scheduler
+docker compose exec app php artisan schedule:list
+docker compose run --rm --no-deps node npm run build
 docker compose stop
 ```
-
-El comando `make:controller` es un ejemplo; ejecutarlo solo cuando se vaya a crear ese controlador.
 
 Para quitar los contenedores conservando los datos de MySQL:
 
